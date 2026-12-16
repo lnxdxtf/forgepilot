@@ -1,7 +1,9 @@
 import { execFileSync } from "node:child_process"
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs"
+import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { version } from "../package.json"
+import { installFiles, legacy, projectDirs, save, sync } from "./project"
+import { templates } from "./templates"
 
 function repository(root: string) {
   for (let dir = root; ; dir = dirname(dir)) {
@@ -39,44 +41,29 @@ export function initialize(directory: string, requested = "") {
   const home = join(config, "unreal")
   const manifest = join(home, "project.json")
   const previous = existsSync(manifest) ? JSON.parse(readFileSync(manifest, "utf8")) : undefined
-  if (previous !== undefined && (previous?.framework !== "forgepilot" || previous.version !== version))
+  if (previous !== undefined && (previous?.framework !== "forgepilot" || !["0.1.0", version].includes(previous.version)))
     throw new Error("Manifesto incompatível. Verifique .opencode/unreal/project.json.")
   const profile = requested.trim() || previous?.profile || "prototype"
   if (!["prototype", "laboratory", "production"].includes(profile))
     throw new Error("Uso: /unreal-init [prototype|laboratory|production]")
 
+  projectDirs(root)
   const provider = repository(root)
   if (provider === "lore" && existsSync(join(root, ".lore")))
     seed(join(root, ".loreignore"), "Binaries/\nIntermediate/\nSaved/\nDerivedDataCache/\n.vs/\n")
+  const { managed, skipped } = installFiles(config, templates(),
+    previous?.version === "0.1.0" ? legacy : previous?.managed)
   const data = {
     ...previous, framework: "forgepilot", version, profile, project,
     engine: descriptor.EngineAssociation || null,
     cpp: !!descriptor.Modules?.length || existsSync(join(root, "Source")),
     versionControl: { ...previous?.versionControl, provider },
+    managed,
   }
-  for (const dir of [home, join(config, "commands"), join(config, "agents")])
-    mkdirSync(dir, { recursive: true })
+  seed(join(home, "memory", "DECISIONS.md"), "# Project decisions\n")
+  sync(root)
   if (JSON.stringify(previous) !== JSON.stringify(data))
-    writeFileSync(manifest, JSON.stringify(data, null, 2) + "\n")
-
-  const roles = [
-    ["producer", "opencode-go/deepseek-v4.1-flash#high", "Unreal implementation and validation",
-      "Check existing resources first. Use C++ for core systems, Blueprints for composition, and Python for batch operations. Validate the result and report anything you could not test."],
-    ["director", "openai/gpt-6.3-astra#high", "Creative and technical direction for Unreal",
-      "Define the intended experience, constraints, and observable acceptance criteria. Use project references and provide concise implementation instructions. Discuss changes to creative decisions before applying them."],
-  ]
-  for (const [role, model, description, instructions] of roles) {
-    seed(join(config, "agents", `${role}.md`),
-      `---\ndescription: ${description}\nmode: primary\nmodel: ${model}\n---\n` +
-      `Read .opencode/unreal/project.json. For the laboratory profile, prioritize portability and standalone plugins. ${instructions}\n`)
-  }
-  for (const [name, agent, description, action] of [
-    ["ue", "producer", "Run an Unreal task", "Complete this task: $ARGUMENTS"],
-    ["ue-design", "director", "Discuss Unreal design", "Develop a design for: $ARGUMENTS"],
-    ["ue-status", "producer", "Check project status", "Summarize the manifest and local repository status without editing files."],
-  ]) {
-    seed(join(config, "commands", `${name}.md`),
-      `---\ndescription: ${description}\nagent: ${agent}\n---\n${action}\n`)
-  }
-  return `ForgePilot ${version}: ${project} (${profile}, ${provider}). Comandos locais: /ue, /ue-design e /ue-status.`
+    save(manifest, JSON.stringify(data, null, 2) + "\n")
+  return `ForgePilot ${version}: ${project} (${profile}, ${provider}). ${Object.keys(managed).length} managed files.` +
+    (skipped.length ? ` Preserved custom files: ${skipped.join(", ")}.` : "")
 }

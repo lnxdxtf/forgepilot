@@ -2,7 +2,7 @@
 
 **English** · [Português (Brasil)](README.pt-BR.md)
 
-ForgePilot is an OpenCode V2 server plugin. Version 0.1.0 adds one global command to set up agents and commands in individual Unreal projects.
+ForgePilot is an OpenCode V2 server plugin for Unreal projects. Start with `/ue` for implementation or `/ue-design` for creative direction. Each command selects its own model.
 
 ## Local installation
 
@@ -29,17 +29,37 @@ If neither exists, it requires the `lore` CLI on your PATH and runs `lore reposi
 If the project root is a Lore repository, the installer creates `.loreignore` if missing. It never commits or pushes changes.
 
 The `.opencode/unreal/project.json` manifest records the framework version, profile, project descriptor, engine version, C++ detection result, and version control provider.
-Running the command again without a profile keeps the previous selection. Existing agent and command files take precedence.
+To upgrade a 0.1.0 project, run `/ue-update` or repeat `/unreal-init` without a profile. Both keep the current profile and refresh unmodified templates from the installed plugin. Customized files are listed and preserved. These commands do not download a new plugin.
+
+## Working with agents
 
 | Local command | Initial agent | Purpose |
 | --- | --- | --- |
 | `/ue` | producer · DeepSeek V4.1 Flash | Implementation |
 | `/ue-design` | director · GPT-6.3 Astra | Creative direction |
 | `/ue-status` | producer · DeepSeek V4.1 Flash | Project status |
+| `/ue-resume` | producer · DeepSeek | Resume an active task in this session |
+| `/ue-plan`, `/ue-audit` | architect · Astra | Architecture and inspection |
+| `/ue-review` | director · Astra | Review evidence and request revisions |
+| `/ue-build`, `/ue-tool` | builder, technician · DeepSeek | Integration and editor automation |
+| `/ue-fix`, `/ue-optimize` | engineer · DeepSeek | Fixes and profiling |
+| `/ue-test` | tester · DeepSeek | Verification |
 
-Configure the `opencode-go` and `openai` providers to use these models, or customize `.opencode/agents/`.
-In this release, the command you choose determines which agent handles the task.
+Configure `opencode-go` and `openai`. To change a model, update both the agent and its commands. The producer can delegate to the roles above and to the designer, artist, and blueprinter. The director can also delegate implementation to the producer.
+
+`/ue` classifies the task. Each active workflow has a limit on delegations to designer, artist, and architect: **simple 0, technical 1, creative 2, structural 3**. Follow-ups count too. This is a call limit, not a spending cap. Direct Astra commands and model turns within a specialist session are separate. For visual work, agents request comparable viewport captures and stop after at most three rounds or when the budget runs out. Live editor work requires a working Unreal integration.
+
+## Local utilities
+
+- `/ue-sync` rebuilds `.opencode/unreal/registry.json` from project file paths.
+- `/ue-metrics` reports workflow statistics and cumulative session counters, including up to 100 direct children. Unpriced models may report zero cost.
+- `/ue-vcs` inspects Git or Lore. `/ue-branch <name>` creates a local branch. `/ue-checkpoint <message>` commits staged changes. `/ue-recovery` shows history and manual recovery instructions.
+- `.opencode/unreal/workflows/` holds task records and lessons. Keep approved decisions in `.opencode/unreal/memory/DECISIONS.md`.
 
 ## Verification
 
 Run `bun run check` to check types and `bun test` to run tests in temporary projects. The Lore integration test is skipped if the CLI is unavailable.
+With the plugin registered globally and Lore installed, `bun run smoke` exercises the OpenCode service in a temporary project.
+`bun run smoke --live` also uses the configured DeepSeek provider for a producer → tester delegation. This consumes model tokens. The test uses a minimal descriptor, not a running Unreal editor.
+
+For measured comparisons, run `bun run compare results.jsonl`. See [benchmark protocol](docs/BENCHMARK.md).

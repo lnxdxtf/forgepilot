@@ -1,15 +1,17 @@
 {
   "name": "forgepilot",
   "description": "AI Development Framework for Unreal Engine",
-  "version": "0.1.0",
+  "version": "0.9.0",
   "private": true,
   "type": "module",
   "exports": { ".": "./src/index.ts" },
   "scripts": {
     "check": "tsc --noEmit",
     "test": "bun test",
-    "init-project": "bun src/cli.ts"
+    "smoke": "bun scripts/smoke.ts",
+    "init-project": "bun src/cli.ts",
+    "compare": "bun src/compare.ts"
   },
-  "dependencies": { "@opencode/plugin": "2.5.1" },
+  "dependencies": { "@opencode/plugin": "2.5.1", "@opencode/schema": "2.5.1" },
   "devDependencies": { "@types/bun": "^1.3.14", "typescript": "^5.9.3" }
 }

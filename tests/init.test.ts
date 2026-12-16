@@ -3,6 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { initialize } from "../src/installer"
+import { sync } from "../src/project"
+import { version } from "../package.json"
 
 const dirs: string[] = []
 function fixture() {
@@ -22,6 +24,39 @@ test("rejects ambiguous projects and invalid profiles before writing", () => {
   expect(() => initialize(dir)).toThrow("exatamente")
   expect(existsSync(join(dir, ".lore"))).toBeFalse()
   expect(existsSync(join(dir, ".opencode"))).toBeFalse()
+})
+
+test("upgrades original 0.1 files while preserving local changes and profile", () => {
+  const dir = fixture()
+  mkdirSync(join(dir, ".git"))
+  const config = join(dir, ".opencode")
+  for (const folder of ["unreal", "commands", "agents"]) mkdirSync(join(config, folder), { recursive: true })
+  const manifest = join(config, "unreal/project.json")
+  writeFileSync(manifest, JSON.stringify({ framework: "forgepilot", version: "0.1.0", profile: "laboratory", custom: true }))
+  const command = join(config, "commands/ue.md")
+  writeFileSync(command, "---\ndescription: Run an Unreal task\nagent: producer\n---\nComplete this task: $ARGUMENTS\n")
+  const custom = join(config, "agents/director.md")
+  writeFileSync(custom, "Local direction")
+  expect(initialize(dir)).toContain("agents/director.md")
+  expect(readFileSync(command, "utf8")).toContain("model:")
+  expect(readFileSync(custom, "utf8")).toBe("Local direction")
+  const saved = readFileSync(manifest, "utf8")
+  expect(JSON.parse(saved)).toMatchObject({ version, profile: "laboratory", custom: true })
+  initialize(dir)
+  expect(readFileSync(manifest, "utf8")).toBe(saved)
+})
+
+test("indexes source assets and ignores generated copies", () => {
+  const dir = fixture()
+  mkdirSync(join(dir, ".git"))
+  initialize(dir)
+  for (const path of ["Content/World.umap", "Content/BP_Test.uasset", "Plugins/X/Intermediate/X.Build.cs"]) {
+    mkdirSync(join(dir, path, ".."), { recursive: true })
+    writeFileSync(join(dir, path), "")
+  }
+  sync(dir)
+  expect(JSON.parse(readFileSync(join(dir, ".opencode/unreal/registry.json"), "utf8")))
+    .toEqual(["Content/BP_Test.uasset", "Content/World.umap"])
 })
 
 test("respects a parent Git worktree and preserves customized agents", () => {
