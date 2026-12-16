@@ -29,9 +29,24 @@ If neither exists, it requires the `lore` CLI on your PATH and runs `lore reposi
 If the project root is a Lore repository, the installer creates `.loreignore` if missing. It never commits or pushes changes.
 
 The `.opencode/unreal/project.json` manifest records the framework version, profile, project descriptor, engine version, C++ detection result, and version control provider.
-To upgrade a 0.1.0 project, run `/ue-update` or repeat `/unreal-init` without a profile. Both keep the current profile and refresh unmodified templates from the installed plugin. Customized files are listed and preserved. These commands do not download a new plugin.
+To upgrade from 0.1.0 or 0.9.x, run `/ue-update` or repeat `/unreal-init` without a profile. Both keep the current profile and refresh unmodified templates from the installed plugin. Customized files are listed and preserved. These commands do not download a new plugin.
 
 ## Working with agents
+
+### Reuse and native authoring
+
+ForgePilot prioritizes project assets, owned Fab packs and external sources you provide. Put downloaded source files in `SourceAssets/<pack>/` and run `/ue-sync`. The local index searches paths, not mesh contents. For Fab library access, sign in inside Unreal Editor and connect Unreal MCP to the correct project.
+
+| Command | Producer workflow |
+| --- | --- |
+| `/ue-doctor` | Ask the agent to check the editor connection, Fab, Python and available tools. |
+| `/ue-assets Find concrete walls in my Fab library` | Search without importing. Request a specific download or import separately. |
+| `/ue-generate Build a modular bench from this image` | Astra interprets the reference; DeepSeek implements native geometry and reusable Python tools. |
+| `/ue-lookdev` | Develop a visual brief and material recipe. |
+| `/ue-match` | Compare reference and viewport, then adjust lighting and materials. |
+| `/ue-animate` | Reuse motion clips, retarget or author animation with native tools. |
+
+These are agent workflows, not external generation services. They require no additional model provider or ComfyUI. A single view cannot determine hidden geometry or exact scale. The artist should label estimates. Guided Animation and Kimodo are optional and local only.
 
 For multi-phase work, use `/ue` and describe the result. The producer is instructed to save an ordered plan, delegate bounded phases and update a progress snapshot after each one. Use `/ue-plan` only if you want to review the design first, then give the approved plan to `/ue`.
 

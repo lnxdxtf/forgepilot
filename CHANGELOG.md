@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.3
+
+- Added local asset path search, including project plugins and external files under `SourceAssets/`.
+- Added asset-manager, procedural-engineer and animation-engineer roles with DeepSeek routing and native authoring instructions.
+- Added `/ue-assets`, `/ue-generate`, `/ue-lookdev`, `/ue-match`, `/ue-animate` and `/ue-doctor`. No additional generation provider is required.
+
 ## 0.9.2
 
 - Raised agent step limits independently of premium delegation budgets.

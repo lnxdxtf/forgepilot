@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { initialize } from "../src/installer"
-import { sync } from "../src/project"
+import { findAssets, sync } from "../src/project"
 import { version } from "../package.json"
 
 const dirs: string[] = []
@@ -76,6 +76,25 @@ test("indexes source assets and ignores generated copies", () => {
   sync(dir)
   expect(JSON.parse(readFileSync(join(dir, ".opencode/unreal/registry.json"), "utf8")))
     .toEqual(["Content/BP_Test.uasset", "Content/World.umap"])
+})
+
+test("finds packs, meshes and source files across 0.9.2 upgrades without indexing caches", () => {
+  const dir = fixture()
+  mkdirSync(join(dir, ".git"))
+  initialize(dir)
+  const manifest = join(dir, ".opencode/unreal/project.json")
+  const previous = JSON.parse(readFileSync(manifest, "utf8"))
+  writeFileSync(manifest, JSON.stringify({ ...previous, version: "0.9.2" }))
+  for (const file of ["Content/Fab/SM_Fern.uasset", "Plugins/Botany/Content/M_Fern.uasset",
+    "SourceAssets/Plants/Fern.glb", "Plugins/Botany/Intermediate/Fern.glb"]) {
+    mkdirSync(join(dir, file, ".."), { recursive: true })
+    writeFileSync(join(dir, file), "")
+  }
+  initialize(dir)
+  expect(findAssets(dir, "FERN")).toContain("3 indexed matches")
+  expect(findAssets(dir, "fern fab")).toContain("Content/Fab/SM_Fern.uasset")
+  expect(findAssets(dir, "fern glb")).toContain("1 indexed matches")
+  expect(findAssets(dir, "fern glb")).not.toContain("Intermediate")
 })
 
 test("respects a parent Git worktree and preserves customized agents", () => {

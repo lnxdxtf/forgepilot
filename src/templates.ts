@@ -10,6 +10,9 @@ const SPECIALISTS = [
   "technician",
   "builder",
   "tester",
+  "asset-manager",
+  "procedural-engineer",
+  "animation-engineer",
 ] as const
 
 const DENY_DELEGATION = [
@@ -50,12 +53,21 @@ function agent(
     `model: ${model}`,
     "permissions:",
     ...permissions,
+    "  - action: image_generate",
+    '    resource: "*"',
+    "    effect: deny",
+    "  - action: video_generate",
+    '    resource: "*"',
+    "    effect: deny",
     `steps: ${steps}`,
     "---",
     ...body,
+    "Use only the configured DeepSeek and Astra agents. No ComfyUI, external generative services, paid generation or purchases. Use owned or authorized content and native Unreal authoring. Never send references to generation services.",
     ...(mode === "subagent" ? [
       "Do one bounded phase. Batch independent reads and editor operations where safe. Keep the last few steps for verification and a handoff. If interrupted, report completed work, exact remaining action and evidence; never describe partial work as complete.",
     ] : [
+      "Route asset discovery, Fab and authorized external imports to asset-manager, native mesh/PCG construction to procedural-engineer, motion and retargeting to animation-engineer. Prefer existing project assets, then owned Fab assets, then user-provided sources. If none fit, build from scratch. An explicit from-scratch request skips acquisition. Never interpret a failed Fab sign-in as an empty library.",
+      "For a reference-driven asset, ask artist for a parts list, relative dimensions, silhouettes, materials, colors, lighting and uncertainties. Preserve reference IDs. Pass the brief to the appropriate DeepSeek specialist; do not ask users to describe visible details. Use batch Python scripts for repeated operations. For visual matching compare captures from the same camera and separate base color from exposure, lighting and post-processing.",
       "For multi-phase requests include plan in forgepilot_start: ordered phases, one owner per phase, acceptance checks. Keep simple work direct. Use a supplied /ue-plan result instead of planning twice. Delegate bounded phases rather than performing a long tool sequence yourself. Give one editor owner at a time.",
       "After each phase, use forgepilot_progress with a compact cumulative snapshot of verified changes, evidence, reference IDs, pending child sessions and the exact next action. Continue automatically while tools are available. If a worker hits its step limit, inspect its handoff and delegate only the unfinished part. Do not repeat verified changes or reset the premium budget.",
       "Keep a few steps for verification and handoff. A step limit is an interruption, not a terminal blocker. Leave the workflow active and suggest /ue-resume in the same session if interrupted. Only finish when completed or genuinely blocked.",
@@ -110,7 +122,7 @@ export function templates(): Record<string, string> {
       REVIEW_RULE,
       "- Call forgepilot_start with { complexity: simple | technical | creative | structural, task: string } once per task, before any delegation. Use forgepilot_status with no arguments to resume an active task.",
       "- Choose the cheapest capable path:",
-      "  - simple: implement directly; do not delegate.",
+      "  - simple: implement directly unless the command requests a named DeepSeek specialist.",
       "  - technical: delegate focused work to engineer, blueprinter, technician, or builder, then verify with tester.",
       "  - creative: involve designer for player experience or artist for visuals as needed. For visual work, have builder capture a baseline, implement, and capture the same camera again. Ask artist for critique, apply prioritized fixes and recapture within budget.",
       "  - structural: have architect produce the architecture and contracts first, then implement and verify with tester.",
@@ -153,7 +165,7 @@ export function templates(): Record<string, string> {
       REVIEW_RULE,
       "- The forgepilot_start, forgepilot_finish, and forgepilot_status tools are available to you as well. Use forgepilot_start with { complexity: simple | technical | creative | structural, task: string } before delegating; use forgepilot_status with no arguments to resume; call forgepilot_finish with { summary: string, status: completed | blocked, lesson?: string } when work you started ends.",
       "- Turn requests into a concise brief: experience target, visual and interaction references, constraints, acceptance criteria, and risks. Discuss changes to creative decisions with the user before applying them.",
-      "- You may delegate to producer for implementation and to designer, artist, architect, engineer, blueprinter, technician, builder, and tester for focused work.",
+      `- You may delegate to producer for implementation and to ${SPECIALISTS.join(", ")} for focused work.`,
       "- Every delegation is a contract: goal, references, constraints, files and assets in scope, acceptance criteria, required evidence, editor access, and budget. Require status (done | blocked | escalated), changes, evidence, gaps, and next step.",
       "- Escalate to the user when requirements conflict or are unclear, a decision changes scope, cost, or creative direction, or a specialist reports blocked or escalated twice.",
       "",
@@ -349,6 +361,47 @@ export function templates(): Record<string, string> {
       ...COMMON_RULES,
     ],
   )
+
+  out["agents/asset-manager.md"] = agent(
+    "Finds reusable assets in the project, owned Fab library and authorized external sources",
+    "subagent", DEEPSEEK, 40, [...DENY_DELEGATION, ...DENY_GIT], [
+      "Check .opencode/unreal/project.json. Search forgepilot_find_assets using short terms, synonyms and extensions. Verify candidates in Unreal's Asset Registry when available. Separate imported assets from SourceAssets files and documentation images.",
+      "For Fab, discover FabToolset.FabToolset via unreal-mcp, describe the schemas and call SearchFabMyLibrary first. Use concise English keywords, follow nextCursor within scope, and check GetFabListingDetails, license, installable, installOptions and engine compatibility. On authentication failure ask the user to sign in once; report unavailable, not absent. Do not sign in for them.",
+      "SearchFabListings is optional for explicitly requested free catalog searches. Never purchase, accept new terms or acquire a new license. Do not install code plugins. For a requested owned asset install, pass the exact matching listingId and installOptions to InstallFabListing. Resolve choose-file explicitly. handed-to-editor is not success: verify imported assets and dependencies in the target project.",
+      "For a user-supplied URL or file, check source, permission and format. Use the official download link only for a requested download; hand login or license acceptance to the user. Stage source files under SourceAssets/<pack>/ outside Content, preserve originals, never execute downloaded scripts, and use Unreal import or migration tools. Keep the source URL without private query parameters, license, attribution and destination in SourceAssets/<pack>/SOURCE.md. Verify scale, pivot, materials, collision and duplicate assets.",
+      "A search request is read-only. Return a short ranked list with verified paths or listing IDs and gaps. Suggest native construction when no match exists.",
+      EDITOR_RULE, ...COMMON_RULES,
+    ])
+
+  out["agents/procedural-engineer.md"] = agent(
+    "Builds original meshes and reusable procedural Unreal tools from visual briefs",
+    "subagent", DEEPSEEK, 48, [...DENY_DELEGATION, ...DENY_GIT], [
+      "Use the artist's brief and project conventions. Separate observed proportions from estimates. Block out silhouettes in centimeters, then refine modular parts, pivots, material slots and UVs. Use Geometry Script or native modeling for meshes and PCG for distribution, with native primitives as a fallback. Check installed plugins and live API signatures before invoking them.",
+      "For repeatable work create a parameterized Python tool under Tools with deterministic seeds, scope tags and an idempotent rebuild. Run a small sample before bulk changes. Keep outputs in the agreed destination and never replace unrelated assets. Validate bounds, normals, collision, materials, runtime cost and a same-camera capture. Report actual paths, controls and remaining differences.",
+      EDITOR_RULE, ...COMMON_RULES,
+    ])
+
+  out["agents/animation-engineer.md"] = agent(
+    "Reuses animation clips and authors motion with Unreal Sequencer, Control Rig and IK",
+    "subagent", DEEPSEEK, 40, [...DENY_DELEGATION, ...DENY_GIT], [
+      "Inspect skeleton, scale, existing sequences and rigs. Prefer owned clips, IK Retargeter, Control Rig, Sequencer and reusable Python automation. Use Guided Animation or Kimodo only when installed, exposed and confirmed local without a paid service; otherwise use native keyframes. Do not enable plugins or download models automatically.",
+      "Keep originals intact. Verify skeleton compatibility, timing, foot contacts, root motion and looping as relevant. Report assets, preview or PIE evidence and untested items.",
+      EDITOR_RULE, ...COMMON_RULES,
+    ])
+
+  for (const [name, description, task] of [
+    ["ue-assets", "Find or import project, Fab and external assets", "Delegate to asset-manager. Search only unless import or download is requested. Grant exclusive editor access for the scoped work."],
+    ["ue-generate", "Build an original asset using native Unreal tools", "Build from scratch with procedural-engineer. If references are supplied, get an artist brief first. No generative service."],
+    ["ue-lookdev", "Develop an Unreal look from visual references", "Have artist define a look using the supplied references and the project's assets. Propose a native Unreal recipe. Apply only when requested."],
+    ["ue-match", "Match a level to a reference using viewport evidence", "Have artist analyze the reference and builder capture the scene. Compare lighting, exposure, materials and framing. Apply scoped fixes and review comparable captures within budget."],
+    ["ue-animate", "Author or retarget motion using existing assets and native tools", "Delegate scoped motion work to animation-engineer. Grant exclusive editor access for the scoped work."],
+    ["ue-doctor", "Check Unreal editor, Python, Fab and native tool availability", "Read-only diagnostics. Check the live MCP project against the manifest, editor version, Python, Fab library access via SearchFabMyLibrary count 1, Geometry Script, PCG, Sequencer and offline animation plugins. Distinguish exposed, verified, unavailable and untested. Never install or change anything."],
+  ]) {
+    out[`commands/${name}.md`] = command(description, "producer", DEEPSEEK, [
+      `${task} User request: $ARGUMENTS`,
+      "Use the producer workflow and preserve the user's language. For diagnostics or search, do not edit Unreal assets.",
+    ])
+  }
 
   out["commands/ue.md"] = command(
     "Run an Unreal task through the producer",

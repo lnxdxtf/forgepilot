@@ -41,7 +41,7 @@ export function initialize(directory: string, requested = "") {
   const home = join(config, "unreal")
   const manifest = join(home, "project.json")
   const previous = existsSync(manifest) ? JSON.parse(readFileSync(manifest, "utf8")) : undefined
-  if (previous !== undefined && (previous?.framework !== "forgepilot" || !["0.1.0", "0.9.0", "0.9.1", version].includes(previous.version)))
+  if (previous !== undefined && (previous?.framework !== "forgepilot" || !["0.1.0", "0.9.0", "0.9.1", "0.9.2", version].includes(previous.version)))
     throw new Error("Manifesto incompatível. Verifique .opencode/unreal/project.json.")
   const profile = requested.trim() || previous?.profile || "prototype"
   if (!["prototype", "laboratory", "production"].includes(profile))

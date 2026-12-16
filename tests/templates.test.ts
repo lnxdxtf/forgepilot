@@ -15,7 +15,7 @@ function header(name: string) {
 
 test("commands resolve to agents with matching explicit models", () => {
   const commands = Object.keys(files).filter(path => path.startsWith("commands/"))
-  expect(commands).toHaveLength(12)
+  expect(commands).toHaveLength(18)
   for (const path of commands) {
     const { agent, model } = header(path)
     expect(model).toBe(header(`agents/${agent}.md`).model)
@@ -27,7 +27,7 @@ test("commands resolve to agents with matching explicit models", () => {
 
 test("delegation graph only allows director → producer and leads → specialists", () => {
   const agents = Object.keys(files).filter(path => path.startsWith("agents/"))
-  expect(agents).toHaveLength(10)
+  expect(agents).toHaveLength(13)
   for (const source of agents) {
     const rules = header(source).permissions!.filter(r => r.action === "subagent")
     for (const target of [...agents, "agents/unknown.md"]) {
@@ -37,5 +37,14 @@ test("delegation graph only allows director → producer and leads → specialis
         (header(source).mode !== "subagent" && files[target] && header(target).mode === "subagent")
       expect(allowed).toBe(expected ? "allow" : "deny")
     }
+  }
+})
+
+test("native content commands keep the producer entry point and delegate to low-cost workers", () => {
+  for (const command of ["assets", "generate", "animate", "lookdev", "match", "doctor"]) {
+    expect(header(`commands/ue-${command}.md`).agent).toBe("producer")
+  }
+  for (const role of ["asset-manager", "procedural-engineer", "animation-engineer"]) {
+    expect(header(`agents/${role}.md`).model).toBe("opencode-go/deepseek-v4.1-flash#high")
   }
 })

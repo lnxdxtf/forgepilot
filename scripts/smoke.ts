@@ -30,10 +30,12 @@ try {
   assert.equal(manifest.versionControl.provider, "lore")
   api("post", `session/${id}/command`, { name: "ue-sync", text: "" })
   const after = commands()
-  for (const name of ["ue", "ue-design", "ue-update", "ue-sync", "ue-metrics", "ue-recovery", "ue-refs"])
+  for (const name of ["ue", "ue-design", "ue-update", "ue-sync", "ue-metrics", "ue-recovery", "ue-refs",
+    "ue-assets", "ue-generate", "ue-match", "ue-lookdev", "ue-animate", "ue-doctor"])
     assert(after.includes(name), `Missing /${name}: ${after}`)
   const agents = api("get", "agent" + location).data
-  for (const [role, provider] of [["producer", "opencode-go"], ["director", "openai"], ["artist", "openai"], ["engineer", "opencode-go"]]) {
+  for (const [role, provider] of [["producer", "opencode-go"], ["director", "openai"], ["artist", "openai"], ["engineer", "opencode-go"],
+    ["asset-manager", "opencode-go"], ["procedural-engineer", "opencode-go"], ["animation-engineer", "opencode-go"]]) {
     const info = agents.find((agent: { id: string }) => agent.id === role)
     assert.equal(info?.model?.providerID, provider, `Wrong provider for ${role}`)
   }

@@ -4,6 +4,7 @@ import { start, progress, projectStatus, finish, reserve, benchmark, taskKey } f
 import { templates } from "./templates"
 import { recordReview } from "./visual"
 import { registerReferences } from "./references"
+import { findAssets } from "./project"
 
 const premium = new Set(["artist", "designer", "architect"])
 const leads = new Set(["producer", "director"])
@@ -17,6 +18,13 @@ export async function registerRuntime(ctx: Plugin.Context, root: string, active:
     const text = { type: "string", minLength: 1 }
     const schema = (properties: Record<string, unknown>, required: string[]) =>
       ({ type: "object", properties, required, additionalProperties: false })
+    editor.add({
+      name: "forgepilot_find_assets",
+      description: "Search local Unreal assets and source files by path. Space-separated terms must all match. Returns at most 30 paths.",
+      options: { codemode: false },
+      input: schema({ query: { ...text, maxLength: 160 } }, ["query"]),
+      async execute(input) { return { content: findAssets(root, (input as { query: string }).query) } },
+    })
     editor.add({
       name: "forgepilot_visual", description: "Record a reviewed viewport capture and decision, up to three rounds per visual task.",
       options: { codemode: false },

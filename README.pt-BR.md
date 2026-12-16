@@ -29,9 +29,24 @@ requer o CLI `lore` no PATH e executa `lore repository create --offline --non-in
 Cria `.loreignore` na raiz Lore se ausente. Não faz commit nem push.
 
 O manifesto `.opencode/unreal/project.json` guarda versão, perfil, descritor, engine, indicador de C++ e provedor.
-Para migrar da versão 0.1.0, use `/ue-update` ou repita `/unreal-init` sem perfil. Ambos mantêm o perfil atual e atualizam os arquivos originais a partir do plugin instalado. Arquivos personalizados são listados e preservados. Esses comandos não baixam uma nova versão do plugin.
+Para migrar da versão 0.1.0 ou 0.9.x, use `/ue-update` ou repita `/unreal-init` sem perfil. Ambos mantêm o perfil atual e atualizam os arquivos originais a partir do plugin instalado. Arquivos personalizados são listados e preservados. Esses comandos não baixam uma nova versão do plugin.
 
 ## Trabalhando com os agentes
+
+### Reaproveitamento e criação nativa
+
+O ForgePilot prioriza assets do projeto, packs da sua biblioteca Fab e fontes externas que você indicar. Coloque arquivos baixados em `SourceAssets/<pack>/` e rode `/ue-sync`. O índice pesquisa caminhos, não o conteúdo das malhas. Para acessar a biblioteca Fab, entre na sua conta pelo editor e conecte o Unreal MCP ao projeto correto.
+
+| Comando | Fluxo do Producer |
+| --- | --- |
+| `/ue-doctor` | Solicita ao agente uma verificação do editor, Fab, Python e ferramentas disponíveis. |
+| `/ue-assets Procure paredes de concreto na minha biblioteca Fab` | Pesquisa sem importar. Peça o download ou a importação de um item específico em seguida. |
+| `/ue-generate Construa um banco modular a partir desta imagem` | O Astra interpreta a referência. O DeepSeek implementa a geometria com ferramentas nativas e scripts Python reutilizáveis. |
+| `/ue-lookdev` | Define direção visual e uma receita de materiais. |
+| `/ue-match` | Compara referência e viewport, depois ajusta iluminação e materiais. |
+| `/ue-animate` | Reutiliza animações, adapta movimentos ao esqueleto ou cria animações com ferramentas nativas. |
+
+Esses fluxos usam agentes e dispensam provedores adicionais e ComfyUI. Uma única vista não determina a geometria oculta nem a escala exata. O Artist deve identificar o que estimou. Guided Animation e Kimodo são opcionais e somente locais.
 
 Para tarefas com várias etapas, use `/ue` e descreva o resultado. O Producer é orientado a salvar um plano, delegar etapas delimitadas e registrar o progresso após cada uma. Use `/ue-plan` se quiser revisar o plano antes e depois passe o plano aprovado ao `/ue`.
 

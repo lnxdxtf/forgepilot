@@ -60,6 +60,16 @@ export function projectDirs(root: string) {
   return home
 }
 
+const assetPattern = /\.(uasset|umap|fbx|gltf|glb|obj|usd[acz]?|abc|blend|wav|flac|png|jpe?g|tga|exr|hdr|tiff?|webp|zip|7z)$/i
+
+export function findAssets(root: string, query: string) {
+  const terms = query.toLowerCase().trim().split(/\s+/).filter(Boolean)
+  if (!terms.length) throw new Error("Provide an asset name, folder or extension.")
+  const paths: string[] = JSON.parse(readFileSync(join(root, ".opencode/unreal/registry.json"), "utf8"))
+  const matches = paths.filter(path => assetPattern.test(path) && terms.every(term => path.toLowerCase().includes(term)))
+  return `${matches.length} indexed matches (first 30; /ue-sync refreshes the index).\n${matches.slice(0, 30).join("\n")}`
+}
+
 export function sync(root: string) {
   const index: string[] = []
   const skip = new Set(["Binaries", "Intermediate", "Saved", "DerivedDataCache", "node_modules"])
@@ -69,11 +79,11 @@ export function sync(root: string) {
       if (entry.name.startsWith(".") || skip.has(entry.name)) continue
       const name = `${relative}/${entry.name}`
       if (entry.isDirectory()) visit(name)
-      else if (entry.isFile() && /(\.uplugin|\.Build\.cs|\.umap|\.py|\.md|\/(BP|WBP|ABP|BPI)_[^/]+\.uasset)$/i.test(name))
+      else if (entry.isFile() && (assetPattern.test(name) || /\.(uplugin|Build\.cs|py|md)$/i.test(name)))
         index.push(name)
     }
   }
-  for (const folder of ["Plugins", "Source", "Tools", "Docs", "Content"]) visit(folder)
+  for (const folder of ["Plugins", "Source", "Tools", "Docs", "Content", "SourceAssets"]) visit(folder)
   const path = join(root, ".opencode/unreal/registry.json")
   const text = JSON.stringify(index.sort(), null, 2) + "\n"
   if (!existsSync(path) || readFileSync(path, "utf8") !== text) save(path, text)
