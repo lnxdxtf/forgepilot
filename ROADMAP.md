@@ -1,11 +1,11 @@
-# Roteiro
+# Roadmap
 
-- 0.2: especialistas, contratos de tarefa e migração de agentes existentes.
-- 0.3: delegação híbrida, escalonamento e acesso serial ao editor.
-- 0.4: memória por projeto, registros e retomada.
-- 0.5: checkpoints, branches e recuperação com Lore.
-- 0.6: orçamento adaptativo e métricas de custo por entrega.
-- 0.7: ciclos limitados de captura, crítica visual e correção.
-- 0.8: aprendizado local e propostas de automação reutilizável.
-- 0.9: comparar Astra, DeepSeek e fluxo híbrido em tarefas equivalentes.
-- 1.0: instalação e atualização estáveis entre projetos.
+- 0.2: Specialist agents, task contracts, and migration of existing agents.
+- 0.3: Hybrid delegation, escalation, and one agent at a time editing the Unreal project in the editor.
+- 0.4: Project-specific memory, registries, and task resumption.
+- 0.5: Lore checkpoints, branches, and recovery.
+- 0.6: Adaptive budgets and cost per completed task.
+- 0.7: Visual review cycles with a fixed limit on capture, critique, and revision rounds.
+- 0.8: Project-specific learning and suggestions for reusable automation.
+- 0.9: Benchmark Astra, DeepSeek, and the hybrid workflow on equivalent tasks.
+- 1.0: Reliable installation and upgrades across projects.

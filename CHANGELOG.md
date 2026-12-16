@@ -1,7 +1,7 @@
-# Histórico
+# Changelog
 
 ## 0.1.0
 
-- Plugin OpenCode V2 com `/unreal-init` e instalador CLI.
-- Detecção de projetos Unreal, perfis, manifesto e inicialização offline do Epic Lore.
-- Dois agentes primários e três comandos locais iniciais.
+- OpenCode V2 plugin with the `/unreal-init` command and a CLI installer.
+- Unreal project detection, profiles, a project manifest, and offline Epic Lore initialization.
+- Two primary agents and three project-local commands.

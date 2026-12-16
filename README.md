@@ -1,11 +1,13 @@
 # ForgePilot — AI Development Framework for Unreal Engine
 
-Plugin de servidor para OpenCode V2. A versão 0.1.0 instala um ponto de entrada global e prepara cada projeto Unreal sob demanda.
+**English** · [Português (Brasil)](README.pt-BR.md)
 
-## Instalação local
+ForgePilot is an OpenCode V2 server plugin. Version 0.1.0 adds one global command to set up agents and commands in individual Unreal projects.
 
-Com Bun e OpenCode 2.5.1, execute `bun install --frozen-lockfile` no clone.
-Adicione o caminho absoluto da pasta do clone à lista `plugins` de `~/.config/opencode/opencode.jsonc`:
+## Local installation
+
+With Bun and OpenCode 2.5.1 installed, run `bun install --frozen-lockfile` in the cloned repository.
+Add the absolute path to the clone to the `plugins` list in `~/.config/opencode/opencode.jsonc`:
 
 ```jsonc
 {
@@ -14,30 +16,30 @@ Adicione o caminho absoluto da pasta do clone à lista `plugins` de `~/.config/o
 }
 ```
 
-Abra a raiz de um projeto com um único `.uproject` e execute `/unreal-init laboratory`.
-Perfis: `prototype` (padrão inicial), `laboratory` (reuso) e `production`.
-Para chamar o mesmo instalador fora do OpenCode, na pasta do clone:
+Open a project folder containing exactly one `.uproject` file and run `/unreal-init laboratory`.
+Available profiles: `prototype` (initial default), `laboratory` (focused on reuse), and `production`.
+To run the same installer outside OpenCode, use the following command from the cloned repository:
 
 ```sh
 bun run init-project "D:/Unreal Projects/MyGame" laboratory
 ```
 
-O instalador detecta `.lore` ou `.git` na raiz ou nos ancestrais. Na ausência dos dois,
-requer o CLI `lore` no PATH e executa `lore repository create --offline --non-interactive`.
-Cria `.loreignore` na raiz Lore se ausente. Não faz commit nem push.
+The installer checks the project root and parent directories for `.lore` or `.git`.
+If neither exists, it requires the `lore` CLI on your PATH and runs `lore repository create --offline --non-interactive`.
+If the project root is a Lore repository, the installer creates `.loreignore` if missing. It never commits or pushes changes.
 
-O manifesto `.opencode/unreal/project.json` guarda versão, perfil, descritor, engine, indicador de C++ e provedor.
-Repetir o comando sem perfil conserva o perfil anterior. Arquivos de agentes e comandos existentes prevalecem.
+The `.opencode/unreal/project.json` manifest records the framework version, profile, project descriptor, engine version, C++ detection result, and version control provider.
+Running the command again without a profile keeps the previous selection. Existing agent and command files take precedence.
 
-| Comando local | Agente inicial | Uso |
+| Local command | Initial agent | Purpose |
 | --- | --- | --- |
-| `/ue` | producer · DeepSeek V4.1 Flash | Implementação |
-| `/ue-design` | director · GPT-6.3 Astra | Direção criativa |
-| `/ue-status` | producer · DeepSeek V4.1 Flash | Estado do projeto |
+| `/ue` | producer · DeepSeek V4.1 Flash | Implementation |
+| `/ue-design` | director · GPT-6.3 Astra | Creative direction |
+| `/ue-status` | producer · DeepSeek V4.1 Flash | Project status |
 
-Configure os provedores `opencode-go` e `openai` para usar esses modelos ou personalize `.opencode/agents/`.
-O roteamento nesta versão é manual, por comando.
+Configure the `opencode-go` and `openai` providers to use these models, or customize `.opencode/agents/`.
+In this release, the command you choose determines which agent handles the task.
 
-## Verificação
+## Verification
 
-`bun run check` valida os tipos. `bun test` usa projetos temporários; o teste de integração real é pulado quando Lore não está disponível.
+Run `bun run check` to check types and `bun test` to run tests in temporary projects. The Lore integration test is skipped if the CLI is unavailable.

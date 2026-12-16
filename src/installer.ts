@@ -60,20 +60,20 @@ export function initialize(directory: string, requested = "") {
     writeFileSync(manifest, JSON.stringify(data, null, 2) + "\n")
 
   const roles = [
-    ["producer", "opencode-go/deepseek-v4.1-flash#high", "Implementação e validação Unreal",
-      "Investigue recursos existentes. Use C++ para fundações, Blueprint para composição e Python para lotes. Valide a entrega e informe o que não conseguiu testar."],
-    ["director", "openai/gpt-6.3-astra#high", "Direção criativa e técnica Unreal",
-      "Defina experiência, restrições e critérios observáveis. Use referências do projeto e entregue instruções curtas para implementação. Discuta escolhas criativas antes de alterá-las."],
+    ["producer", "opencode-go/deepseek-v4.1-flash#high", "Unreal implementation and validation",
+      "Check existing resources first. Use C++ for core systems, Blueprints for composition, and Python for batch operations. Validate the result and report anything you could not test."],
+    ["director", "openai/gpt-6.3-astra#high", "Creative and technical direction for Unreal",
+      "Define the intended experience, constraints, and observable acceptance criteria. Use project references and provide concise implementation instructions. Discuss changes to creative decisions before applying them."],
   ]
   for (const [role, model, description, instructions] of roles) {
     seed(join(config, "agents", `${role}.md`),
       `---\ndescription: ${description}\nmode: primary\nmodel: ${model}\n---\n` +
-      `Leia .opencode/unreal/project.json. No perfil laboratory, priorize portabilidade e plugins independentes. ${instructions}\n`)
+      `Read .opencode/unreal/project.json. For the laboratory profile, prioritize portability and standalone plugins. ${instructions}\n`)
   }
   for (const [name, agent, description, action] of [
-    ["ue", "producer", "Executar tarefa Unreal", "Execute a tarefa: $ARGUMENTS"],
-    ["ue-design", "director", "Discutir design Unreal", "Elabore o design: $ARGUMENTS"],
-    ["ue-status", "producer", "Consultar estado do projeto", "Resuma o manifesto e o estado do repositório local sem editar arquivos."],
+    ["ue", "producer", "Run an Unreal task", "Complete this task: $ARGUMENTS"],
+    ["ue-design", "director", "Discuss Unreal design", "Develop a design for: $ARGUMENTS"],
+    ["ue-status", "producer", "Check project status", "Summarize the manifest and local repository status without editing files."],
   ]) {
     seed(join(config, "commands", `${name}.md`),
       `---\ndescription: ${description}\nagent: ${agent}\n---\n${action}\n`)
