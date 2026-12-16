@@ -1,12 +1,12 @@
 import type { Plugin } from "@opencode/plugin"
 import { Tool } from "@opencode/schema/tool"
-import { start, progress, projectStatus, finish, reserve, benchmark, taskKey } from "./workflow"
+import { start, progress, projectStatus, finish, reserve, benchmark, taskKey, PREMIUM_AGENTS } from "./workflow"
 import { templates } from "./templates"
 import { recordReview } from "./visual"
 import { registerReferences } from "./references"
 import { findAssets } from "./project"
 
-const premium = new Set(["artist", "designer", "architect"])
+const premium = new Set<string>(PREMIUM_AGENTS)
 const leads = new Set(["producer", "director"])
 const specialists = new Set(Object.keys(templates()).filter(n => n.startsWith("agents/"))
   .map(n => n.slice("agents/".length, -3)).filter(n => !leads.has(n)))

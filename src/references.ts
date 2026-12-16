@@ -77,7 +77,7 @@ export async function registerReferences(ctx: Plugin.Context, root: string, acti
   await ctx.session.hook("prompt", async event => {
     if (!active() || !/\bref:[a-f0-9]{12}\b/i.test(event.prompt.text)) return
     const session = await ctx.session.get({ sessionID: event.sessionID })
-    if (!["artist", "designer", "director"].includes(session.agent ?? "")) return
+    if (!["artist", "designer", "director", "narrative-director"].includes(session.agent ?? "")) return
     let size = 0
     for (const name of mentioned(root, event.prompt.text)) {
       const bytes = load(root, name)
@@ -90,7 +90,7 @@ export async function registerReferences(ctx: Plugin.Context, root: string, acti
   })
   // Use resolved user media, not arbitrary paths or URLs from the prompt.
   await ctx.session.hook("context", async event => {
-    if (!active() || !["producer", "director", "artist", "designer"].includes(event.agent)) return
+    if (!active() || !["producer", "director", "artist", "designer", "narrative-director"].includes(event.agent)) return
     let index = event.messages.length - 1
     while (index >= 0 && event.messages[index].role !== "user") index--
     const message = event.messages[index]
@@ -131,7 +131,7 @@ export async function registerReferences(ctx: Plugin.Context, root: string, acti
     const content = [...message.content]
     if (!text.includes(marker)) content.push({ type: "text", text: describe(selected) })
     if (event.agent === "producer") {
-      content.push({ type: "text", text: "Delegate to artist for visual interpretation. The originals will be attached automatically." })
+      content.push({ type: "text", text: "Delegate to artist for visual interpretation or narrative-director for story-only work. The originals will be attached automatically." })
     } else {
       const model = (await ctx.model.list()).data.find(m => m.providerID === event.model.providerID && m.id === event.model.id)
       if (!model?.capabilities.input.includes("image")) throw new Error("The selected visual agent needs an image-capable model.")
@@ -148,7 +148,7 @@ export async function registerReferences(ctx: Plugin.Context, root: string, acti
   })
   return (session: string, target: string, input: { prompt?: string }) => {
     const names = selections.get(session)
-    if (!names || !["artist", "designer", "producer"].includes(target) || typeof input.prompt !== "string") return
+    if (!names || !["artist", "designer", "producer", "narrative-director"].includes(target) || typeof input.prompt !== "string") return
     input.prompt += `\n\n${describe(names)}`
   }
 }

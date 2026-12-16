@@ -16,10 +16,10 @@ import {
 import { dirname, isAbsolute, join, relative, resolve } from "node:path"
 
 type Complexity = "simple" | "technical" | "creative" | "structural"
-type PremiumAgent = "designer" | "artist" | "architect"
+export const PREMIUM_AGENTS = ["designer", "artist", "architect", "narrative-director"] as const
+type PremiumAgent = typeof PREMIUM_AGENTS[number]
 
 const COMPLEXITIES: readonly Complexity[] = ["simple", "technical", "creative", "structural"]
-const PREMIUM_AGENTS: readonly PremiumAgent[] = ["designer", "artist", "architect"]
 
 const COMPLEXITY_LIMITS: Record<Complexity, number> = {
   simple: 0,
@@ -41,11 +41,7 @@ const LOCK_TIMEOUT_MS = 15_000
 const LOCK_STALE_MS = 10_000
 const LOCK_RETRY_MS = 5
 
-interface CallCounts {
-  designer: number
-  artist: number
-  architect: number
-}
+type CallCounts = Record<PremiumAgent, number>
 
 interface ComplexityAggregate {
   tasks: number
@@ -118,7 +114,7 @@ function errno(error: unknown): string | undefined {
 }
 
 function emptyCalls(): CallCounts {
-  return { designer: 0, artist: 0, architect: 0 }
+  return { designer: 0, artist: 0, architect: 0, "narrative-director": 0 }
 }
 
 function emptyAggregate(): ComplexityAggregate {
@@ -135,7 +131,7 @@ function emptyAggregates(): Record<Complexity, ComplexityAggregate> {
 }
 
 function cloneCalls(calls: CallCounts): CallCounts {
-  return { designer: calls.designer, artist: calls.artist, architect: calls.architect }
+  return { ...calls }
 }
 
 function resolveRoot(root: unknown): string {
@@ -207,7 +203,7 @@ function parsePremiumAgent(value: unknown): PremiumAgent {
   if (typeof value !== "string") throw new Error("Premium agent must be a string.")
   const agent = value.trim().toLowerCase()
   if (!PREMIUM_AGENTS.includes(agent as PremiumAgent)) {
-    throw new Error("Invalid premium agent. Expected designer, artist, or architect.")
+    throw new Error(`Invalid premium agent. Expected one of: ${PREMIUM_AGENTS.join(", ")}.`)
   }
   return agent as PremiumAgent
 }
@@ -274,7 +270,9 @@ function validateCalls(value: unknown): CallCounts {
   ) {
     corrupted()
   }
-  return { designer: value.designer, artist: value.artist, architect: value.architect }
+  const narrative = value["narrative-director"] === undefined ? 0 : value["narrative-director"]
+  if (!isNonNegativeInteger(narrative)) corrupted()
+  return { designer: value.designer, artist: value.artist, architect: value.architect, "narrative-director": narrative }
 }
 
 function validateActive(value: unknown): ActiveTask | null {
@@ -533,7 +531,7 @@ function withSessionLock<T>(lockPath: string, action: () => T): T {
 }
 
 function formatCalls(calls: CallCounts): string {
-  return `designer=${calls.designer}, artist=${calls.artist}, architect=${calls.architect}`
+  return PREMIUM_AGENTS.map(role => `${role}=${calls[role]}`).join(", ")
 }
 
 function formatRemaining(active: ActiveTask): { limit: number; remaining: number } {
@@ -697,9 +695,7 @@ export function finish(
     aggregate.tasks += 1
     aggregate.durationMs += durationMs
     aggregate.premiumCalls += record.premiumUsed
-    aggregate.calls.designer += calls.designer
-    aggregate.calls.artist += calls.artist
-    aggregate.calls.architect += calls.architect
+    for (const role of PREMIUM_AGENTS) aggregate.calls[role] += calls[role]
 
     state.active = null
     state.updatedAt = record.finishedAt
@@ -724,9 +720,7 @@ function sumAggregates(aggregates: Record<Complexity, ComplexityAggregate>) {
     tasks += aggregate.tasks
     durationMs += aggregate.durationMs
     premiumCalls += aggregate.premiumCalls
-    calls.designer += aggregate.calls.designer
-    calls.artist += aggregate.calls.artist
-    calls.architect += aggregate.calls.architect
+    for (const role of PREMIUM_AGENTS) calls[role] += aggregate.calls[role]
   }
   return { tasks, durationMs, premiumCalls, calls }
 }
@@ -863,9 +857,7 @@ function addAggregate(target: ComplexityAggregate, source: ComplexityAggregate):
   target.tasks += source.tasks
   target.durationMs += source.durationMs
   target.premiumCalls += source.premiumCalls
-  target.calls.designer += source.calls.designer
-  target.calls.artist += source.calls.artist
-  target.calls.architect += source.calls.architect
+  for (const role of PREMIUM_AGENTS) target.calls[role] += source.calls[role]
 }
 
 export function benchmark(root: string): string {
@@ -887,7 +879,7 @@ export function benchmark(root: string): string {
   const lines: string[] = [
     "Workflow benchmark (completed tasks by complexity; calls and duration only)",
     `Sessions: ${sessions}`,
-    "Complexity | Tasks | Premium calls | Designer | Artist | Architect | Total duration (ms) | Average duration (ms)",
+    "Complexity | Tasks | Premium calls | Designer | Artist | Architect | Narrative director | Total duration (ms) | Average duration (ms)",
   ]
   const overall = emptyAggregate()
   for (const complexity of COMPLEXITIES) {
@@ -895,13 +887,13 @@ export function benchmark(root: string): string {
     addAggregate(overall, aggregate)
     lines.push(
       `${complexity} | ${aggregate.tasks} | ${aggregate.premiumCalls} | ${aggregate.calls.designer} | ` +
-        `${aggregate.calls.artist} | ${aggregate.calls.architect} | ${aggregate.durationMs} | ` +
+        `${aggregate.calls.artist} | ${aggregate.calls.architect} | ${aggregate.calls["narrative-director"]} | ${aggregate.durationMs} | ` +
         `${aggregate.tasks > 0 ? Math.round(aggregate.durationMs / aggregate.tasks) : 0}`,
     )
   }
   lines.push(
     `total | ${overall.tasks} | ${overall.premiumCalls} | ${overall.calls.designer} | ` +
-      `${overall.calls.artist} | ${overall.calls.architect} | ${overall.durationMs} | ` +
+      `${overall.calls.artist} | ${overall.calls.architect} | ${overall.calls["narrative-director"]} | ${overall.durationMs} | ` +
       `${overall.tasks > 0 ? Math.round(overall.durationMs / overall.tasks) : 0}`,
   )
   return lines.join("\n")

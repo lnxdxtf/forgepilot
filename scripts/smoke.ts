@@ -31,16 +31,34 @@ try {
   api("post", `session/${id}/command`, { name: "ue-sync", text: "" })
   const after = commands()
   for (const name of ["ue", "ue-design", "ue-update", "ue-sync", "ue-metrics", "ue-recovery", "ue-refs",
-    "ue-assets", "ue-generate", "ue-match", "ue-lookdev", "ue-animate", "ue-doctor"])
+    "ue-assets", "ue-generate", "ue-match", "ue-lookdev", "ue-animate", "ue-doctor", "ue-story", "ue-lore", "ue-story-review"])
     assert(after.includes(name), `Missing /${name}: ${after}`)
   const agents = api("get", "agent" + location).data
   for (const [role, provider] of [["producer", "opencode-go"], ["director", "openai"], ["artist", "openai"], ["engineer", "opencode-go"],
-    ["asset-manager", "opencode-go"], ["procedural-engineer", "opencode-go"], ["animation-engineer", "opencode-go"]]) {
+    ["asset-manager", "opencode-go"], ["procedural-engineer", "opencode-go"], ["animation-engineer", "opencode-go"], ["narrative-director", "openai"]]) {
     const info = agents.find((agent: { id: string }) => agent.id === role)
     assert.equal(info?.model?.providerID, provider, `Wrong provider for ${role}`)
   }
   for (const name of ["ue-update", "ue-metrics", "ue-vcs"])
     api("post", `session/${id}/command`, { name, text: "" })
+  if (process.argv.includes("--story")) {
+    writeFileSync(join(directory, "Story.md"), "# Locked canon\nThe station door opens only when two different people turn keys simultaneously. No NPCs can enter this station.")
+    api("post", `session/${id}/command`, {
+      name: "ue-story-review",
+      text: "Read Story.md. Is this finale playable solo and in two-player co-op? Give a concise English verdict, cite the source and propose one repair. Do not change canon.",
+    })
+    api("post", `experimental/session/${id}/wait`, {})
+    const session = api("get", `session/${id}`).data
+    assert.equal(session.agent, "narrative-director")
+    assert.equal(session.model.id, "gpt-6.3-astra")
+    const replies = api("get", `session/${id}/context`).data
+      .filter((m: { type: string }) => m.type === "assistant")
+      .flatMap((m: { content: unknown[] }) => m.content)
+      .filter((part: { type: string }) => part.type === "text")
+      .map((part: { text: string }) => part.text).join("\n")
+    for (const term of [/solo/i, /co-?op/i, /Story\.md/i, /keys?/i]) assert.match(replies, term)
+    console.log(replies.slice(0, 800))
+  }
   const visual = process.argv.includes("--visual")
   if (visual || process.argv.includes("--live")) {
     const target = visual ? "artist" : "tester"

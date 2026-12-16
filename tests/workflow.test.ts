@@ -39,6 +39,20 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
 })
 
+test("upgrades pre-narrative workflows without resetting the shared premium allowance", () => {
+  const root = fixture()
+  const session = "ses_legacy"
+  start(root, session, "Story review", "creative")
+  reserve(root, session, "designer")
+  const file = stateFile(root, session)
+  const state = JSON.parse(readFileSync(file, "utf8"))
+  writeFileSync(file, JSON.stringify(state, (key, value) => key === "narrative-director" ? undefined : value))
+  expect(reserve(root, session, "narrative-director")).toContain("2/2 used")
+  expectError(() => reserve(root, session, "artist"), /limit reached/i)
+  finish(root, session, "Reviewed", "completed")
+  expect(benchmarkRow(benchmark(root), "total")[6]).toBe("1")
+})
+
 test("persists task summaries, lessons, reports, and metrics across processes", () => {
   const root = fixture()
   const session = "ses_alpha"
@@ -54,7 +68,7 @@ test("persists task summaries, lessons, reports, and metrics across processes", 
   expect(report).toContain("Lobby looks correct")
   expect(report).toContain("Reuse modular kits")
   expect(report).toContain("Completed tasks: 1")
-  expect(report).toContain("Premium calls: 1 (designer=1, artist=0, architect=0)")
+  expect(report).toContain("Premium calls: 1 (designer=1, artist=0, architect=0, narrative-director=0)")
   expect(report).toContain("technical: tasks=1, premiumCalls=1")
   expect(report).toContain("Recent reports:")
 
@@ -234,12 +248,13 @@ test("benchmark aggregates calls and durations by complexity without cost", () =
 
   const output = benchmark(root)
   expect(output).toContain("Sessions: 2")
-  expect(benchmarkRow(output, "simple")).toEqual(["simple", "0", "0", "0", "0", "0", "0", "0"])
+  expect(benchmarkRow(output, "simple")).toEqual(["simple", "0", "0", "0", "0", "0", "0", "0", "0"])
   expect(benchmarkRow(output, "technical")).toEqual([
     "technical",
     "1",
     "1",
     "1",
+    "0",
     "0",
     "0",
     String(technicalDuration),
@@ -252,12 +267,14 @@ test("benchmark aggregates calls and durations by complexity without cost", () =
     "1",
     "1",
     "1",
+    "0",
     String(creativeTotal),
     String(creativeAverage),
   ])
   expect(benchmarkRow(output, "structural")).toEqual([
     "structural",
     "1",
+    "0",
     "0",
     "0",
     "0",
@@ -274,6 +291,7 @@ test("benchmark aggregates calls and durations by complexity without cost", () =
     "2",
     "1",
     "1",
+    "0",
     String(totalDuration),
     String(Math.round(totalDuration / 4)),
   ])
@@ -282,7 +300,7 @@ test("benchmark aggregates calls and durations by complexity without cost", () =
   const empty = fixture()
   const emptyOutput = benchmark(empty)
   expect(emptyOutput).toContain("Sessions: 0")
-  expect(benchmarkRow(emptyOutput, "total")).toEqual(["total", "0", "0", "0", "0", "0", "0", "0"])
+  expect(benchmarkRow(emptyOutput, "total")).toEqual(["total", "0", "0", "0", "0", "0", "0", "0", "0"])
   expect(existsSync(join(empty, ".opencode"))).toBeFalse()
 })
 

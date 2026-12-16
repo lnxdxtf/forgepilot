@@ -33,6 +33,12 @@ Para migrar da versão 0.1.0 ou 0.9.x, use `/ue-update` ou repita `/unreal-init`
 
 ## Trabalhando com os agentes
 
+### Direção narrativa
+
+Use `/ue-story` para escrever em conjunto, `/ue-lore` para desenvolver o mundo e verificar a continuidade ou `/ue-story-review` para uma crítica da experiência solo e multiplayer. Os três comandos selecionam o `narrative-director` com GPT-6.3 Astra High na sessão atual. Continue conversando ou use `/ue` para voltar ao Producer.
+
+O diretor narrativo consulta documentos relevantes e decisões aprovadas, distingue fatos canônicos de propostas e interpreta referências visuais. Ele trabalha na conversa, com edição de arquivos, shell e delegação desativados. Peça ao Producer para salvar um rascunho separado. O `/ue` também pode delegar uma questão narrativa dentro do orçamento premium compartilhado. `bun run smoke --story` testa uma crítica real do Astra em um cenário fictício temporário e consome tokens.
+
 ### Reaproveitamento e criação nativa
 
 O ForgePilot prioriza assets do projeto, packs da sua biblioteca Fab e fontes externas que você indicar. Coloque arquivos baixados em `SourceAssets/<pack>/` e rode `/ue-sync`. O índice pesquisa caminhos, não o conteúdo das malhas. Para acessar a biblioteca Fab, entre na sua conta pelo editor e conecte o Unreal MCP ao projeto correto.
@@ -72,7 +78,7 @@ O ForgePilot salva os originais em `.opencode/unreal/references/`, identificados
 
 Configure os provedores `opencode-go` e `openai`. Para alterar um modelo, atualize o agente e os comandos associados. O producer pode delegar aos especialistas da tabela e também ao designer, artist e blueprinter. O director pode delegar a implementação ao producer.
 
-O `/ue` classifica a tarefa. Cada fluxo ativo tem um limite de delegações para designer, artist e architect: **simples 0, técnica 1, criativa 2 e estrutural 3**. Novas consultas ao mesmo especialista também contam. O limite é de chamadas, não de gastos. Comandos diretos com Astra e turnos dentro da sessão de um especialista são separados. Para trabalho visual, os agentes pedem capturas comparáveis do viewport e param após três rodadas ou ao esgotar o orçamento. Operar o editor exige uma integração Unreal funcional.
+O `/ue` classifica a tarefa. Cada fluxo ativo tem um limite de delegações para designer, artist, architect e narrative-director: **simples 0, técnica 1, criativa 2 e estrutural 3**. Novas consultas ao mesmo especialista também contam. O limite é de chamadas, não de gastos. Comandos diretos com Astra e turnos dentro da sessão de um especialista são separados. Para trabalho visual, os agentes pedem capturas comparáveis do viewport e param após três rodadas ou ao esgotar o orçamento. Operar o editor exige uma integração Unreal funcional.
 
 ## Utilitários locais
 

@@ -33,6 +33,12 @@ To upgrade from 0.1.0 or 0.9.x, run `/ue-update` or repeat `/unreal-init` withou
 
 ## Working with agents
 
+### Narrative direction
+
+Use `/ue-story` for co-writing, `/ue-lore` for worldbuilding and continuity, or `/ue-story-review` for a critical solo and multiplayer review. All three select `narrative-director` with GPT-6.3 Astra High in the current session. Continue in conversation or use `/ue` to return to the producer.
+
+The narrative director reads relevant project documents and approved decisions, distinguishes canon from proposals, and can interpret visual references. It works in conversation with file edits, shell and delegation disabled. Ask the producer to save a draft separately. `/ue` can also delegate a focused narrative question under the shared premium limit. `bun run smoke --story` exercises a live Astra review on a temporary fictional scenario and consumes model tokens.
+
 ### Reuse and native authoring
 
 ForgePilot prioritizes project assets, owned Fab packs and external sources you provide. Put downloaded source files in `SourceAssets/<pack>/` and run `/ue-sync`. The local index searches paths, not mesh contents. For Fab library access, sign in inside Unreal Editor and connect Unreal MCP to the correct project.
@@ -72,7 +78,7 @@ ForgePilot saves original bytes under `.opencode/unreal/references/` using conte
 
 Configure `opencode-go` and `openai`. To change a model, update both the agent and its commands. The producer can delegate to the roles above and to the designer, artist, and blueprinter. The director can also delegate implementation to the producer.
 
-`/ue` classifies the task. Each active workflow has a limit on delegations to designer, artist, and architect: **simple 0, technical 1, creative 2, structural 3**. Follow-ups count too. This is a call limit, not a spending cap. Direct Astra commands and model turns within a specialist session are separate. For visual work, agents request comparable viewport captures and stop after at most three rounds or when the budget runs out. Live editor work requires a working Unreal integration.
+`/ue` classifies the task. Each active workflow has a limit on delegations to designer, artist, architect, and narrative-director: **simple 0, technical 1, creative 2, structural 3**. Follow-ups count too. This is a call limit, not a spending cap. Direct Astra commands and model turns within a specialist session are separate. For visual work, agents request comparable viewport captures and stop after at most three rounds or when the budget runs out. Live editor work requires a working Unreal integration.
 
 ## Local utilities
 

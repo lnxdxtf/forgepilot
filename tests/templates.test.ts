@@ -15,7 +15,7 @@ function header(name: string) {
 
 test("commands resolve to agents with matching explicit models", () => {
   const commands = Object.keys(files).filter(path => path.startsWith("commands/"))
-  expect(commands).toHaveLength(18)
+  expect(commands).toHaveLength(21)
   for (const path of commands) {
     const { agent, model } = header(path)
     expect(model).toBe(header(`agents/${agent}.md`).model)
@@ -27,17 +27,28 @@ test("commands resolve to agents with matching explicit models", () => {
 
 test("delegation graph only allows director → producer and leads → specialists", () => {
   const agents = Object.keys(files).filter(path => path.startsWith("agents/"))
-  expect(agents).toHaveLength(13)
+  expect(agents).toHaveLength(14)
   for (const source of agents) {
     const rules = header(source).permissions!.filter(r => r.action === "subagent")
     for (const target of [...agents, "agents/unknown.md"]) {
       const id = target.slice(7, -3)
       const allowed = rules.filter(r => r.resource === "*" || r.resource === id).at(-1)?.effect
       const expected = (source === "agents/director.md" && id === "producer") ||
-        (header(source).mode !== "subagent" && files[target] && header(target).mode === "subagent")
+        (["agents/director.md", "agents/producer.md"].includes(source) && files[target] &&
+          (header(target).mode === "subagent" || id === "narrative-director"))
       expect(allowed).toBe(expected ? "allow" : "deny")
     }
   }
+})
+
+test("story commands enter a conversational, read-only Astra role", () => {
+  const role = header("agents/narrative-director.md")
+  expect(role.mode).toBe("all")
+  expect(role.model).toBe("openai/gpt-6.3-astra#high")
+  for (const action of ["edit", "shell", "subagent"])
+    expect(role.permissions).toContainEqual({ action, resource: "*", effect: "deny" })
+  for (const name of ["story", "story-review", "lore"])
+    expect(header(`commands/ue-${name}.md`).agent).toBe("narrative-director")
 })
 
 test("native content commands keep the producer entry point and delegate to low-cost workers", () => {

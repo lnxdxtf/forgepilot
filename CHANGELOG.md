@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.4
+
+- Added an Astra narrative director for co-writing, canon checks, and solo versus multiplayer critique via `/ue-story`, `/ue-lore`, and `/ue-story-review`.
+- Included narrative delegations in visual reference forwarding, shared premium limits and metrics. Older workflow counters default to zero for the new role.
+
 ## 0.9.3
 
 - Added local asset path search, including project plugins and external files under `SourceAssets/`.
