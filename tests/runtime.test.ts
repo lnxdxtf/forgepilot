@@ -24,7 +24,7 @@ test("activates locally after init and enforces premium limits on new and resume
   const ctx = {
     location: { directory }, command, agent: { reload() {} },
     tool: { ...tool, hook(key: string, fn: Function) { hooks[key] = fn } },
-    session: { synthetic() {}, get() { return { parentID: sessionID, agent: "architect" } } },
+    session: { hook() {}, synthetic() {}, get() { return { parentID: sessionID, agent: "architect" } } },
   }
   try {
     mkdirSync(join(directory, ".git"))

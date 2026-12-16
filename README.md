@@ -33,6 +33,12 @@ To upgrade a 0.1.0 project, run `/ue-update` or repeat `/unreal-init` without a 
 
 ## Working with agents
 
+### Art references
+
+Attach a PNG, JPEG, or WebP in the OpenCode composer and type `/ue Use this as the lighting reference for the plaza.` The producer gets reference IDs and asks the Astra artist to interpret the originals. For a direct discussion with Astra, attach the image to `/ue-design`. Multiple images keep their order; the total limit is 20 MiB per request.
+
+ForgePilot saves original bytes under `.opencode/unreal/references/` using content hashes. Use `/ue-refs` to list IDs, then `/ue Use ref:0123456789ab for the lighting` with an actual ID, even in another session. A new request without attachments or IDs does not automatically select the previous reference. Visual review of the resulting scene still requires a viewport capture.
+
 | Local command | Initial agent | Purpose |
 | --- | --- | --- |
 | `/ue` | producer · DeepSeek V4.1 Flash | Implementation |
@@ -61,5 +67,6 @@ Configure `opencode-go` and `openai`. To change a model, update both the agent a
 Run `bun run check` to check types and `bun test` to run tests in temporary projects. The Lore integration test is skipped if the CLI is unavailable.
 With the plugin registered globally and Lore installed, `bun run smoke` exercises the OpenCode service in a temporary project.
 `bun run smoke --live` also uses the configured DeepSeek provider for a producer → tester delegation. This consumes model tokens. The test uses a minimal descriptor, not a running Unreal editor.
+`bun run smoke --visual` uses DeepSeek and Astra to identify colors in a generated image without naming them in the prompt.
 
 For measured comparisons, run `bun run compare results.jsonl`. See [benchmark protocol](docs/BENCHMARK.md).

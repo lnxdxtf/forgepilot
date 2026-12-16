@@ -52,7 +52,7 @@ export function projectDirs(root: string) {
   const config = join(root, ".opencode")
   const home = join(config, "unreal")
   for (const dir of [config, home, join(config, "commands"), join(config, "agents"),
-    join(home, "workflows"), join(home, "memory")]) {
+    join(home, "workflows"), join(home, "memory"), join(home, "references")]) {
     if (lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink())
       throw new Error(`Expected a local directory: ${dir}`)
     mkdirSync(dir, { recursive: true })

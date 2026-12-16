@@ -4,6 +4,7 @@ import type { Plugin } from "@opencode/plugin"
 import { version } from "../package.json"
 import { initialize } from "./installer"
 import { sync } from "./project"
+import { listReferences } from "./references"
 import { metrics, registerRuntime } from "./runtime"
 import { checkpoint, createBranch, inspectVcs, recoveryGuide } from "./vcs"
 
@@ -39,6 +40,7 @@ export async function setup(ctx: Plugin.Context) {
     if (!local) return
     add("ue-update", "Apply installed ForgePilot templates, preserving custom files", () => install(""))
     if (local !== version) return
+    add("ue-refs", "List saved visual reference IDs and paths", () => listReferences(root))
     add("ue-sync", "Rebuild the local Unreal file registry", () => sync(root))
     add("ue-metrics", "Show workflow statistics and session usage", (_, id) => metrics(ctx, root, id))
     add("ue-vcs", "Inspect local version control", () => inspectVcs(root))

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.1
+
+- Route original visual references from the producer to the artist or designer, with image capability checks and ordered attachments.
+- Store PNG, JPEG and WebP references by content and reuse them across sessions with `/ue-refs` and `ref:<id>`.
+- Support upgrades from 0.9.0 and add a live visual delegation test.
+
 ## 0.9.0
 
 - Added eight specialists, explicit command models, delegation contracts, and per-workflow premium consultation limits.

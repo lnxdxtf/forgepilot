@@ -1,10 +1,12 @@
-// Pass --live to also run a small DeepSeek delegation. Default: no model prompts.
+// --live exercises DeepSeek; --visual exercises DeepSeek and Astra. Default: no model prompts.
 import { execFileSync } from "node:child_process"
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import assert from "node:assert/strict"
 import { version } from "../package.json"
+import { picture } from "./fixture"
+import { listReferences } from "../src/references"
 
 function api(method: string, path: string, body?: object) {
   const args = ["api", method, `/api/${path}`]
@@ -28,7 +30,7 @@ try {
   assert.equal(manifest.versionControl.provider, "lore")
   api("post", `session/${id}/command`, { name: "ue-sync", text: "" })
   const after = commands()
-  for (const name of ["ue", "ue-design", "ue-update", "ue-sync", "ue-metrics", "ue-recovery"])
+  for (const name of ["ue", "ue-design", "ue-update", "ue-sync", "ue-metrics", "ue-recovery", "ue-refs"])
     assert(after.includes(name), `Missing /${name}: ${after}`)
   const agents = api("get", "agent" + location).data
   for (const [role, provider] of [["producer", "opencode-go"], ["director", "openai"], ["artist", "openai"], ["engineer", "opencode-go"]]) {
@@ -37,26 +39,39 @@ try {
   }
   for (const name of ["ue-update", "ue-metrics", "ue-vcs"])
     api("post", `session/${id}/command`, { name, text: "" })
-  if (process.argv.includes("--live")) {
+  const visual = process.argv.includes("--visual")
+  if (visual || process.argv.includes("--live")) {
+    const target = visual ? "artist" : "tester"
     api("post", `session/${id}/command`, {
       name: "ue",
-      text: "Technical smoke test. Start a technical workflow. Delegate once to tester to read Lab.uproject and report EngineAssociation. No additional agents, no editor, no edits. Verify, finish workflow with that version in the summary, and reply briefly.",
+      ...(visual ? { files: [{ uri: `data:image/png;base64,${picture().toString("base64")}`, name: "reference.png" }] } : {}),
+      text: visual ? "Use my attached art reference. Report the colors from left to right in English. No editor or edits. Include the colors in the workflow summary. Do not guess."
+        : "Technical smoke test. Start a technical workflow. Delegate once to tester to read Lab.uproject and report EngineAssociation. No additional agents, no editor, no edits. Verify, finish workflow with that version in the summary, and reply briefly.",
     })
     api("post", `experimental/session/${id}/wait`, {})
     const parent = api("get", `session/${id}`).data
     assert.equal(parent.agent, "producer")
     assert.equal(parent.model.id, "deepseek-v4.1-flash")
     const children = api("get", `session?parentID=${id}`).data
-    const tester = children.find((child: { agent: string; parentID: string }) => child.agent === "tester" && child.parentID === id)
-    assert.equal(tester?.model?.id, "deepseek-v4.1-flash")
+    if (visual) assert.match(listReferences(directory), /ref:[a-f0-9]{12}/)
+    const child = children.find((item: { agent: string; parentID: string }) => item.agent === target && item.parentID === id)
+    assert.equal(child?.model?.id, visual ? "gpt-6.3-astra" : "deepseek-v4.1-flash")
     // Parent idleness after delegation is not completion: wait for child delivery
     // and then the parent's final integration turn.
-    api("post", `experimental/session/${tester.id}/wait`, {})
+    api("post", `experimental/session/${child.id}/wait`, {})
     api("post", `experimental/session/${id}/wait`, {})
     const state = JSON.parse(readFileSync(join(directory, `.opencode/unreal/workflows/${id}.json`), "utf8"))
-    assert.equal(state.tasks.at(-1)?.status, "completed")
-    assert.match(state.tasks.at(-1).summary, /5\.9/)
-    console.log("Verified DeepSeek producer → tester delegation and completed workflow.")
+    assert.equal(state.tasks.at(-1)?.status, "completed", state.tasks.at(-1)?.summary)
+    if (visual) {
+      assert.equal(state.tasks.at(-1).calls.artist, 1)
+      const messages = api("get", `session/${child.id}/context`).data
+      const replies = messages.filter((m: { type: string }) => m.type === "assistant")
+        .flatMap((m: { content: unknown[] }) => m.content)
+        .filter((part: { type: string }) => part.type === "text")
+      assert.match(JSON.stringify(replies), /blue.*yellow.*red/is)
+    }
+    assert.match(state.tasks.at(-1).summary, visual ? /blue.*yellow.*red/is : /5\.9/)
+    console.log(`Verified DeepSeek producer → ${target} delegation and completed workflow.`)
   }
   console.log(`OpenCode smoke test passed for ForgePilot ${version}.`)
 } finally {

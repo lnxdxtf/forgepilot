@@ -33,6 +33,12 @@ Para migrar da versão 0.1.0, use `/ue-update` ou repita `/unreal-init` sem perf
 
 ## Trabalhando com os agentes
 
+### Referências de arte
+
+Anexe uma imagem PNG, JPEG ou WebP no campo de mensagem do OpenCode e digite `/ue Use esta imagem como referência de iluminação para a praça.` O Producer recebe os IDs e pede ao Artist com Astra que interprete os originais. Para conversar diretamente com o Astra, anexe a imagem ao `/ue-design`. Você pode enviar várias imagens na ordem desejada, até 20 MiB no total por pedido.
+
+O ForgePilot salva os originais em `.opencode/unreal/references/`, identificados pelo conteúdo. Use `/ue-refs` para listar os IDs. Depois, mesmo em outra sessão, use `/ue Use ref:0123456789ab para a iluminação` com um ID real. Um novo pedido sem anexos ou IDs não seleciona automaticamente a referência anterior. Para avaliar a cena produzida, ainda é necessária uma captura do viewport.
+
 | Comando local | Agente inicial | Uso |
 | --- | --- | --- |
 | `/ue` | producer · DeepSeek V4.1 Flash | Implementação |
@@ -61,5 +67,6 @@ O `/ue` classifica a tarefa. Cada fluxo ativo tem um limite de delegações para
 `bun run check` valida os tipos. `bun test` usa projetos temporários; o teste de integração real é pulado quando Lore não está disponível.
 Com o plugin registrado globalmente e o Lore instalado, `bun run smoke` testa o serviço OpenCode em um projeto temporário.
 `bun run smoke --live` também usa o provedor DeepSeek configurado para uma delegação do producer ao tester. Isso consome tokens. O teste usa um descritor mínimo, sem executar o editor da Unreal.
+`bun run smoke --visual` usa DeepSeek e Astra para identificar as cores de uma imagem gerada sem mencioná-las no pedido.
 
 Para comparar medições, rode `bun run compare results.jsonl`. Consulte o [protocolo de benchmark](docs/BENCHMARK.md).

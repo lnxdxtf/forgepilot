@@ -3,6 +3,7 @@ import { Tool } from "@opencode/schema/tool"
 import { start, projectStatus, finish, reserve, benchmark, taskKey } from "./workflow"
 import { templates } from "./templates"
 import { recordReview } from "./visual"
+import { registerReferences } from "./references"
 
 const premium = new Set(["artist", "designer", "architect"])
 const leads = new Set(["producer", "director"])
@@ -10,6 +11,7 @@ const specialists = new Set(Object.keys(templates()).filter(n => n.startsWith("a
   .map(n => n.slice("agents/".length, -3)).filter(n => !leads.has(n)))
 
 export async function registerRuntime(ctx: Plugin.Context, root: string, active: () => boolean) {
+  const forward = await registerReferences(ctx, root, active)
   await ctx.tool.transform(editor => {
     if (!active()) return
     const text = { type: "string", minLength: 1 }
@@ -60,7 +62,7 @@ export async function registerRuntime(ctx: Plugin.Context, root: string, active:
       editorOwner = event.id
     }
     if (event.tool !== "subagent") return
-    const args = event.input as { agent?: string; model?: string; sessionID?: string }
+    const args = event.input as { agent?: string; model?: string; sessionID?: string; prompt?: string }
     let target = args.agent
     if (args.sessionID) {
       const child = await ctx.session.get({ sessionID: args.sessionID })
@@ -71,6 +73,7 @@ export async function registerRuntime(ctx: Plugin.Context, root: string, active:
     if (!target || !leads.has(event.agent) || !(specialists.has(target) || (target === "producer" && event.agent === "director")))
       throw new Tool.Error({ message: "Use a ForgePilot specialist. Only director can delegate to producer." })
     if (args.model) throw new Tool.Error({ message: "Omit model overrides. ForgePilot roles select their configured model." })
+    forward(event.sessionID, target, args)
     if (premium.has(target)) {
       try {
         reserve(root, event.sessionID, target)

@@ -5,6 +5,7 @@
     "": {
       "name": "forgepilot",
       "dependencies": {
+        "@opencode/ai": "2.5.1",
         "@opencode/plugin": "2.5.1",
         "@opencode/schema": "2.5.1",
       },
