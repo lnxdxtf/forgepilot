@@ -33,6 +33,10 @@ To upgrade a 0.1.0 project, run `/ue-update` or repeat `/unreal-init` without a 
 
 ## Working with agents
 
+For multi-phase work, use `/ue` and describe the result. The producer is instructed to save an ordered plan, delegate bounded phases and update a progress snapshot after each one. Use `/ue-plan` only if you want to review the design first, then give the approved plan to `/ue`.
+
+If OpenCode disables tools at the step limit, send `/ue-resume` in the **same session**. This starts a fresh turn and reuses the active workflow's saved plan, progress and remaining premium budget. Work since the last snapshot needs verification. Direct specialist commands do not create a producer workflow.
+
 ### Art references
 
 Attach a PNG, JPEG, or WebP in the OpenCode composer and type `/ue Use this as the lighting reference for the plaza.` The producer gets reference IDs and asks the Astra artist to interpret the originals. For a direct discussion with Astra, attach the image to `/ue-design`. Multiple images keep their order; the total limit is 20 MiB per request.

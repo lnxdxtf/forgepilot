@@ -26,6 +26,25 @@ test("rejects ambiguous projects and invalid profiles before writing", () => {
   expect(existsSync(join(dir, ".opencode"))).toBeFalse()
 })
 
+test("upgrades managed step limits from 0.9.1 without replacing custom agent settings", () => {
+  const dir = fixture()
+  mkdirSync(join(dir, ".git"))
+  initialize(dir)
+  const manifest = join(dir, ".opencode/unreal/project.json")
+  const previous = JSON.parse(readFileSync(manifest, "utf8"))
+  previous.version = "0.9.1"
+  const old = "---\nsteps: 24\n---\nOriginal\n"
+  const key = "agents/producer.md"
+  previous.managed[key] = new Bun.CryptoHasher("sha256").update(old).digest("hex")
+  writeFileSync(join(dir, ".opencode", key), old)
+  writeFileSync(manifest, JSON.stringify(previous))
+  const custom = join(dir, ".opencode/agents/builder.md")
+  writeFileSync(custom, "---\nsteps: 71\n---\nCustom\n")
+  expect(initialize(dir)).toContain("agents/builder.md")
+  expect(readFileSync(join(dir, ".opencode", key), "utf8")).toContain("steps: 64")
+  expect(readFileSync(custom, "utf8")).toContain("steps: 71")
+})
+
 test("upgrades original 0.1 files while preserving local changes and profile", () => {
   const dir = fixture()
   mkdirSync(join(dir, ".git"))

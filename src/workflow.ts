@@ -55,6 +55,8 @@ interface ComplexityAggregate {
 }
 
 interface ActiveTask {
+  plan?: string
+  progress?: string
   id: number
   task: string
   complexity: Complexity
@@ -292,6 +294,8 @@ function validateActive(value: unknown): ActiveTask | null {
     corrupted()
   }
   return {
+    plan: optionalText(value.plan, "Plan", 3000),
+    progress: optionalText(value.progress, "Progress", 3000),
     id: value.id,
     task: value.task,
     complexity: value.complexity,
@@ -537,7 +541,7 @@ function formatRemaining(active: ActiveTask): { limit: number; remaining: number
   return { limit, remaining: Math.max(0, limit - active.premiumUsed) }
 }
 
-export function start(root: string, session: string, task: string, complexity: string): string {
+export function start(root: string, session: string, task: string, complexity: string, plan?: string): string {
   const base = resolveRoot(root)
   const sid = validateSession(session)
   const taskText = requiredText(task, "Task", MAX_TASK_CHARS)
@@ -568,6 +572,7 @@ export function start(root: string, session: string, task: string, complexity: s
     const limit = COMPLEXITY_LIMITS[level]
     state.nextTaskId = id + 1
     state.active = {
+      plan: optionalText(plan, "Plan", 3000),
       id,
       task: taskText,
       complexity: level,
@@ -584,6 +589,21 @@ export function start(root: string, session: string, task: string, complexity: s
       `Workflow task #${id} started for session "${sid}" ` +
       `(complexity: ${level}, premium limit: ${limit}, remaining: ${limit}). Task: ${taskText}`
     )
+  })
+}
+
+export function progress(root: string, session: string, snapshot: string, plan?: string): string {
+  const sid = validateSession(session)
+  const paths = statePaths(resolveRoot(root), sid)
+  ensureWorkflowsDir(resolveRoot(root), paths.dir)
+  return withSessionLock(paths.lock, () => {
+    const state = readState(paths.file, sid)
+    if (!state.active) throw new Error("Start a workflow before recording progress.")
+    state.active.progress = requiredText(snapshot, "Progress", 3000)
+    state.active.plan = optionalText(plan, "Plan", 3000) ?? state.active.plan
+    state.updatedAt = new Date().toISOString()
+    writeState(paths.file, state)
+    return `Saved progress for task #${state.active.id}. ${formatRemaining(state.active).remaining} premium consultations remaining.`
   })
 }
 
@@ -722,6 +742,8 @@ function formatStatus(state: WorkflowState): string {
     const active = state.active
     const { limit, remaining } = formatRemaining(active)
     lines.push(`  #${active.id}: ${active.task}`)
+    if (active.plan) lines.push(`  Phase plan: ${active.plan}`)
+    if (active.progress) lines.push(`  Latest progress: ${active.progress}`)
     lines.push(`  Complexity: ${active.complexity}; started: ${active.startedAt}`)
     lines.push(
       `  Premium consultations: ${active.premiumUsed}/${limit} used, ${remaining} remaining ` +

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.2
+
+- Raised agent step limits independently of premium delegation budgets.
+- Added phase plans and persistent progress snapshots for active workflows.
+- Updated producer and director instructions to delegate bounded phases and let `/ue-resume` continue interrupted tasks.
+
 ## 0.9.1
 
 - Route original visual references from the producer to the artist or designer, with image capability checks and ordered attachments.

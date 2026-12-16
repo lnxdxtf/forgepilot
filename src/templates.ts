@@ -53,6 +53,13 @@ function agent(
     `steps: ${steps}`,
     "---",
     ...body,
+    ...(mode === "subagent" ? [
+      "Do one bounded phase. Batch independent reads and editor operations where safe. Keep the last few steps for verification and a handoff. If interrupted, report completed work, exact remaining action and evidence; never describe partial work as complete.",
+    ] : [
+      "For multi-phase requests include plan in forgepilot_start: ordered phases, one owner per phase, acceptance checks. Keep simple work direct. Use a supplied /ue-plan result instead of planning twice. Delegate bounded phases rather than performing a long tool sequence yourself. Give one editor owner at a time.",
+      "After each phase, use forgepilot_progress with a compact cumulative snapshot of verified changes, evidence, reference IDs, pending child sessions and the exact next action. Continue automatically while tools are available. If a worker hits its step limit, inspect its handoff and delegate only the unfinished part. Do not repeat verified changes or reset the premium budget.",
+      "Keep a few steps for verification and handoff. A step limit is an interruption, not a terminal blocker. Leave the workflow active and suggest /ue-resume in the same session if interrupted. Only finish when completed or genuinely blocked.",
+    ]),
   ].join("\n") + "\n"
 }
 
@@ -87,7 +94,7 @@ export function templates(): Record<string, string> {
     "Orchestrates and completes Unreal tasks with specialist delegation",
     "all",
     DEEPSEEK,
-    24,
+    64,
     [
       ...DENY_DELEGATION,
       ...SPECIALISTS.flatMap(allowSubagent),
@@ -130,7 +137,7 @@ export function templates(): Record<string, string> {
     "Sets creative and technical direction for Unreal projects",
     "primary",
     ASTRA,
-    20,
+    32,
     [
       ...DENY_DELEGATION,
       ...allowSubagent("producer"),
@@ -165,7 +172,7 @@ export function templates(): Record<string, string> {
     "Designs game mechanics, level flow, UX, and acceptance criteria",
     "subagent",
     ASTRA,
-    10,
+    16,
     [...DENY_DELEGATION, ...DENY_GIT],
     [
       "Read .opencode/unreal/project.json and the delegation contract first. You own game and experience design: core loop, mechanics, progression, economy, level flow, UX, and accessibility.",
@@ -187,7 +194,7 @@ export function templates(): Record<string, string> {
     "Directs visual style and reviews visual quality with evidence",
     "subagent",
     ASTRA,
-    10,
+    20,
     [...DENY_DELEGATION, ...DENY_GIT],
     [
       "Read .opencode/unreal/project.json and the delegation contract first. You own visual direction and quality: composition, lighting, color, materials, VFX, readability, and performance-aware art choices.",
@@ -210,7 +217,7 @@ export function templates(): Record<string, string> {
     "Designs technical architecture, contracts, and verification strategy",
     "subagent",
     ASTRA,
-    12,
+    20,
     [...DENY_DELEGATION, ...DENY_GIT],
     [
       "Read .opencode/unreal/project.json and the delegation contract first. You own technical design: C++ and Blueprint boundaries, modules and plugins, data ownership, replication, save, gameplay framework fit, performance, migration risk, and test strategy.",
@@ -233,7 +240,7 @@ export function templates(): Record<string, string> {
     "Implements C++ systems, fixes bugs, and verifies code changes",
     "subagent",
     DEEPSEEK,
-    14,
+    40,
     [...DENY_DELEGATION, ...DENY_GIT],
     [
       "Read .opencode/unreal/project.json and the delegation contract first. You own C++ implementation: gameplay systems, refactors, bug fixes, compile errors, and performance work.",
@@ -256,7 +263,7 @@ export function templates(): Record<string, string> {
     "Implements Blueprint and asset graphs with validated interfaces",
     "subagent",
     DEEPSEEK,
-    14,
+    40,
     [...DENY_DELEGATION, ...DENY_GIT],
     [
       "Read .opencode/unreal/project.json and the delegation contract first. You own Blueprint and graph implementation: Actor and Widget Blueprints, components, variables, functions, interfaces, data assets, and wiring.",
@@ -278,7 +285,7 @@ export function templates(): Record<string, string> {
     "Automates Unreal editor tooling, imports, and batch operations",
     "subagent",
     DEEPSEEK,
-    14,
+    40,
     [...DENY_DELEGATION, ...DENY_GIT],
     [
       "Read .opencode/unreal/project.json and the delegation contract first. You own editor tooling and batch operations: Python scripts, console commands, commandlets, imports, asset configuration, project settings, and build or cook diagnostics.",
@@ -300,7 +307,7 @@ export function templates(): Record<string, string> {
     "Builds Unreal worlds, integrates features and verifies builds",
     "subagent",
     DEEPSEEK,
-    16,
+    48,
     [...DENY_DELEGATION, ...DENY_GIT],
     [
       "Read .opencode/unreal/project.json and the delegation contract first. You own implementation integration and build verification: turn an approved plan or contract into working project changes across code, assets, levels, and config.",
@@ -324,7 +331,7 @@ export function templates(): Record<string, string> {
     "Verifies acceptance criteria with tests, playtests, and evidence",
     "subagent",
     DEEPSEEK,
-    14,
+    32,
     [...DENY_DELEGATION, ...DENY_GIT],
     [
       "Read .opencode/unreal/project.json and the delegation contract first. You own verification: convert acceptance criteria into test cases, automated tests, playtest checks, reproduction steps, and regression coverage.",
@@ -471,7 +478,7 @@ export function templates(): Record<string, string> {
     [
       "Call forgepilot_status with no arguments to resume the active task.",
       "",
-      "If a task exists, summarize its complexity, progress, evidence, and next step, then continue from that state without calling forgepilot_start again. If no task exists, say so and wait for instructions. Follow the producer workflow and call forgepilot_finish only when the task is completed or blocked.",
+      "Use only the active task in this session. Read its phase plan and latest progress. Check pending child results and actual project state for unsaved progress before resuming the first unfinished phase. Include saved ref: IDs in any visual delegation. Do not restart the task or replay completed work. If no active task exists, say so. Finish only on completion or a genuine blocker.",
     ],
   )
 

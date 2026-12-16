@@ -33,6 +33,10 @@ Para migrar da versão 0.1.0, use `/ue-update` ou repita `/unreal-init` sem perf
 
 ## Trabalhando com os agentes
 
+Para tarefas com várias etapas, use `/ue` e descreva o resultado. O Producer é orientado a salvar um plano, delegar etapas delimitadas e registrar o progresso após cada uma. Use `/ue-plan` se quiser revisar o plano antes e depois passe o plano aprovado ao `/ue`.
+
+Se o OpenCode desativar as ferramentas por limite de passos, envie `/ue-resume` na **mesma sessão**. O novo turno reaproveita o plano, o progresso salvo e o saldo de consultas premium da tarefa ativa. O agente precisa verificar o que aconteceu desde o último registro. Comandos diretos de especialistas não criam um fluxo do Producer.
+
 ### Referências de arte
 
 Anexe uma imagem PNG, JPEG ou WebP no campo de mensagem do OpenCode e digite `/ue Use esta imagem como referência de iluminação para a praça.` O Producer recebe os IDs e pede ao Artist com Astra que interprete os originais. Para conversar diretamente com o Astra, anexe a imagem ao `/ue-design`. Você pode enviar várias imagens na ordem desejada, até 20 MiB no total por pedido.

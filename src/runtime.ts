@@ -1,6 +1,6 @@
 import type { Plugin } from "@opencode/plugin"
 import { Tool } from "@opencode/schema/tool"
-import { start, projectStatus, finish, reserve, benchmark, taskKey } from "./workflow"
+import { start, progress, projectStatus, finish, reserve, benchmark, taskKey } from "./workflow"
 import { templates } from "./templates"
 import { recordReview } from "./visual"
 import { registerReferences } from "./references"
@@ -30,11 +30,21 @@ export async function registerRuntime(ctx: Plugin.Context, root: string, active:
     editor.add({
       name: "forgepilot_start", description: "Start or resume a task and set its premium delegation budget.",
       options: { codemode: false },
-      input: schema({ task: text, complexity: { type: "string", enum: ["simple", "technical", "creative", "structural"] } }, ["task", "complexity"]),
+      input: schema({ task: text, plan: { ...text, maxLength: 3000, description: "Ordered phases, owners and acceptance checks for multi-step work." }, complexity: { type: "string", enum: ["simple", "technical", "creative", "structural"] } }, ["task", "complexity"]),
       async execute(input, call) {
         if (!leads.has(call.agent)) throw new Tool.Error({ message: "Only producer or director can start a task." })
-        const { task, complexity } = input as Record<string, string>
-        return { content: start(root, call.sessionID, task, complexity) }
+        const { task, complexity, plan } = input as Record<string, string>
+        return { content: start(root, call.sessionID, task, complexity, plan) }
+      },
+    })
+    editor.add({
+      name: "forgepilot_progress", description: "Replace the active task's resume snapshot: verified work, pending child sessions, reference IDs, and next action. Optionally revise the phase plan.",
+      options: { codemode: false },
+      input: schema({ snapshot: { ...text, maxLength: 3000 }, plan: { ...text, maxLength: 3000 } }, ["snapshot"]),
+      async execute(input, call) {
+        if (!leads.has(call.agent)) throw new Tool.Error({ message: "Only the lead can update task progress." })
+        const { snapshot, plan } = input as Record<string, string>
+        return { content: progress(root, call.sessionID, snapshot, plan) }
       },
     })
     editor.add({

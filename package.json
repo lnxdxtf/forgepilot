@@ -1,7 +1,7 @@
 {
   "name": "forgepilot",
   "description": "AI Development Framework for Unreal Engine",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "private": true,
   "type": "module",
   "exports": { ".": "./src/index.ts" },
