@@ -49,6 +49,15 @@ function make(overrides: Partial<ExperimentRecord> = {}): ExperimentRecord {
   }
 }
 
+test("Muse is optional across the file but required in each scenario once included", () => {
+  const rows = STRATEGIES.map(strategy => make({ strategy }))
+  const report = compareExperiments(rows)
+  expect(report.strategies.muse?.runs).toBe(1)
+  expect(formatReport(report)).toContain("hybrid, muse")
+  expect(() => compareExperiments([...rows, ...rows.slice(0, 3).map(r => ({ ...r, scenario: "other" }))]))
+    .toThrow("missing strategy muse")
+})
+
 // Two scenarios with intentionally unordered lines: 2 runs per strategy in
 // compile-fix and 1 run per strategy in shader-warning. Only hybrid omits cost.
 const SAMPLE_RECORDS: ExperimentRecord[] = [
@@ -101,7 +110,7 @@ describe("aggregation", () => {
     expect(report.scenarios.map(scenario => scenario.runsPerStrategy)).toEqual([2, 1])
 
     const compile = report.scenarios[0].strategies
-    expect(Object.keys(compile)).toEqual([...STRATEGIES])
+    expect(Object.keys(compile)).toEqual(["astra", "deepseek", "hybrid"])
     expect(compile.astra).toEqual({
       runs: 2,
       passed: 1,
@@ -172,7 +181,7 @@ describe("aggregation", () => {
   test("pools runs per strategy across scenarios", () => {
     const report = compareResults(SAMPLE)
 
-    expect(Object.keys(report.strategies)).toEqual([...STRATEGIES])
+    expect(Object.keys(report.strategies)).toEqual(["astra", "deepseek", "hybrid"])
 
     const astra = report.strategies.astra
     expect(astra).toMatchObject({ strategy: "astra", scenarios: 2, runs: 3, passed: 2, costReported: 3 })
@@ -349,8 +358,8 @@ describe("parsing and schema validation", () => {
     ["trailing-space scenario", raw({ scenario: "alpha " }), /^line 1: "scenario"/],
     ["control-character scenario", raw({ scenario: "alpha\nbeta" }), /^line 1: "scenario"/],
     ["numeric scenario", raw({ scenario: 7 }), /^line 1: "scenario"/],
-    ["missing strategy", without("strategy"), /^line 1: "strategy" must be one of astra, deepseek, hybrid\.$/],
-    ["unknown strategy", raw({ strategy: "gpt" }), /^line 1: "strategy" must be one of astra, deepseek, hybrid\.$/],
+    ["missing strategy", without("strategy"), /^line 1: "strategy" must be one of astra, deepseek, hybrid, muse\.$/],
+    ["unknown strategy", raw({ strategy: "gpt" }), /^line 1: "strategy" must be one of astra, deepseek, hybrid, muse\.$/],
     ["empty strategy", raw({ strategy: "" }), /^line 1: "strategy"/],
     ["numeric strategy", raw({ strategy: 1 }), /^line 1: "strategy"/],
     ["missing passed", without("passed"), /^line 1: "passed" must be a boolean\.$/],
@@ -396,7 +405,7 @@ describe("parsing and schema validation", () => {
     expect(() => compareExperiments([make({ quality: 10.5 })])).toThrow('record 1: "quality" must be a finite number from 0 to 10.')
     expect(() => compareExperiments([make({ inputTokens: -1 })])).toThrow('record 1: "inputTokens" must be a non-negative integer.')
     const badStrategy = [{ ...make(), strategy: "gpt" }] as unknown as ExperimentRecord[]
-    expect(() => compareExperiments(badStrategy)).toThrow('record 1: "strategy" must be one of astra, deepseek, hybrid.')
+    expect(() => compareExperiments(badStrategy)).toThrow('record 1: "strategy" must be one of astra, deepseek, hybrid, muse.')
     const extraField = [{ ...make(), notes: "extra" }] as unknown as ExperimentRecord[]
     expect(() => compareExperiments(extraField)).toThrow('record 1: unknown field "notes".')
   })

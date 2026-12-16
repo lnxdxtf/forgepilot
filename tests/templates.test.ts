@@ -21,11 +21,11 @@ test("commands resolve to agents with matching explicit models", () => {
     expect(model).toBe(header(`agents/${agent}.md`).model)
     if (!/ue-(status|resume)\.md$/.test(path)) expect(files[path]).toContain("$ARGUMENTS")
   }
-  expect(header("commands/ue.md").model).toBe("opencode-go/deepseek-v4.1-flash#high")
+  expect(header("commands/ue.md").agent).toBe("director")
   expect(header("commands/ue-design.md").model).toBe("openai/gpt-6.3-astra#high")
 })
 
-test("delegation graph only allows director → producer and leads → specialists", () => {
+test("only Astra delegates, and only director consults Astra specialists", () => {
   const agents = Object.keys(files).filter(path => path.startsWith("agents/"))
   expect(agents).toHaveLength(14)
   for (const source of agents) {
@@ -33,9 +33,8 @@ test("delegation graph only allows director → producer and leads → specialis
     for (const target of [...agents, "agents/unknown.md"]) {
       const id = target.slice(7, -3)
       const allowed = rules.filter(r => r.resource === "*" || r.resource === id).at(-1)?.effect
-      const expected = (source === "agents/director.md" && id === "producer") ||
-        (["agents/director.md", "agents/producer.md"].includes(source) && files[target] &&
-          (header(target).mode === "subagent" || id === "narrative-director"))
+      const expected = files[target] && id !== "director" && header(source).model.startsWith("openai/") &&
+        (source === "agents/director.md" || header(target).model.startsWith("opencode-go/"))
       expect(allowed).toBe(expected ? "allow" : "deny")
     }
   }
@@ -51,11 +50,13 @@ test("story commands enter a conversational, read-only Astra role", () => {
     expect(header(`commands/ue-${name}.md`).agent).toBe("narrative-director")
 })
 
-test("native content commands keep the producer entry point and delegate to low-cost workers", () => {
+test("native commands use Astra direction with Muse operations and DeepSeek engineering", () => {
   for (const command of ["assets", "generate", "animate", "lookdev", "match", "doctor"]) {
-    expect(header(`commands/ue-${command}.md`).agent).toBe("producer")
+    expect(header(`commands/ue-${command}.md`).agent).toBe("director")
   }
-  for (const role of ["asset-manager", "procedural-engineer", "animation-engineer"]) {
+  for (const role of ["asset-manager", "producer", "tester", "technician", "builder"])
+    expect(header(`agents/${role}.md`).model).toBe("opencode-go/muse-ember-1.1#high")
+  for (const role of ["engineer", "blueprinter", "procedural-engineer", "animation-engineer"]) {
     expect(header(`agents/${role}.md`).model).toBe("opencode-go/deepseek-v4.1-flash#high")
   }
 })

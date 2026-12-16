@@ -1,4 +1,4 @@
-// --live exercises DeepSeek; --visual exercises DeepSeek and Astra. Default: no model prompts.
+// --live exercises Astra and Muse; --visual exercises Astra. Default: no model prompts.
 import { execFileSync } from "node:child_process"
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -29,6 +29,8 @@ try {
   assert.equal(manifest.profile, "laboratory")
   assert.equal(manifest.versionControl.provider, "lore")
   api("post", `session/${id}/command`, { name: "ue-sync", text: "" })
+  // Refresh the location after the newly written Markdown files are discovered.
+  api("post", `session/${id}/command`, { name: "ue-update", text: "" })
   const after = commands()
   for (const name of ["ue", "ue-design", "ue-update", "ue-sync", "ue-metrics", "ue-recovery", "ue-refs",
     "ue-assets", "ue-generate", "ue-match", "ue-lookdev", "ue-animate", "ue-doctor", "ue-story", "ue-lore", "ue-story-review"])
@@ -39,7 +41,7 @@ try {
     const info = agents.find((agent: { id: string }) => agent.id === role)
     assert.equal(info?.model?.providerID, provider, `Wrong provider for ${role}`)
   }
-  for (const name of ["ue-update", "ue-metrics", "ue-vcs"])
+  for (const name of ["ue-metrics", "ue-vcs"])
     api("post", `session/${id}/command`, { name, text: "" })
   if (process.argv.includes("--story")) {
     writeFileSync(join(directory, "Story.md"), "# Locked canon\nThe station door opens only when two different people turn keys simultaneously. No NPCs can enter this station.")
@@ -60,28 +62,41 @@ try {
     console.log(replies.slice(0, 800))
   }
   const visual = process.argv.includes("--visual")
-  if (visual || process.argv.includes("--live")) {
+  const retry = process.argv.includes("--retry")
+  if (visual || retry || process.argv.includes("--live")) {
     const target = visual ? "artist" : "tester"
     api("post", `session/${id}/command`, {
       name: "ue",
       ...(visual ? { files: [{ uri: `data:image/png;base64,${picture().toString("base64")}`, name: "reference.png" }] } : {}),
       text: visual ? "Use my attached art reference. Report the colors from left to right in English. No editor or edits. Include the colors in the workflow summary. Do not guess."
+        : retry ? "Run a controlled handoff test. Start a technical workflow. Goal: report EngineAssociation from Lab.uproject. Contract: tester must simulate a blocker on both attempts, replying ONLY 'blocked: simulated' without reading; engineer must read and report EngineAssociation. No edits or editor. First review revise, resume the same tester, second review reassign to engineer via handoff, verify and accept the engineer result and finish with the version in the summary. Wait for each result."
         : "Technical smoke test. Start a technical workflow. Delegate once to tester to read Lab.uproject and report EngineAssociation. No additional agents, no editor, no edits. Verify, finish workflow with that version in the summary, and reply briefly.",
     })
     api("post", `experimental/session/${id}/wait`, {})
     const parent = api("get", `session/${id}`).data
-    assert.equal(parent.agent, "producer")
-    assert.equal(parent.model.id, "deepseek-v4.1-flash")
+    assert.equal(parent.agent, "director")
+    assert.equal(parent.model.id, "gpt-6.3-astra")
     const children = api("get", `session?parentID=${id}`).data
     if (visual) assert.match(listReferences(directory), /ref:[a-f0-9]{12}/)
     const child = children.find((item: { agent: string; parentID: string }) => item.agent === target && item.parentID === id)
-    assert.equal(child?.model?.id, visual ? "gpt-6.3-astra" : "deepseek-v4.1-flash")
+    assert.equal(child?.model?.id, visual ? "gpt-6.3-astra" : "muse-ember-1.1")
     // Parent idleness after delegation is not completion: wait for child delivery
     // and then the parent's final integration turn.
     api("post", `experimental/session/${child.id}/wait`, {})
     api("post", `experimental/session/${id}/wait`, {})
+    if (retry) {
+      api("post", `experimental/session/${child.id}/wait`, {})
+      api("post", `experimental/session/${id}/wait`, {})
+      const sessions = api("get", `session?parentID=${id}`).data
+      assert.equal(sessions.length, 2)
+      const engineer = sessions.find((s: {agent: string}) => s.agent === "engineer")
+      assert.equal(engineer?.model?.id, "deepseek-v4.1-flash")
+      api("post", `experimental/session/${engineer.id}/wait`, {})
+      api("post", `experimental/session/${id}/wait`, {})
+    }
     const state = JSON.parse(readFileSync(join(directory, `.opencode/unreal/workflows/${id}.json`), "utf8"))
-    assert.equal(state.tasks.at(-1)?.status, "completed", state.tasks.at(-1)?.summary)
+    assert.equal(state.tasks.at(-1)?.status, "completed", JSON.stringify(state.active ?? state.tasks.at(-1)))
+    assert.equal(state.tasks.at(-1).accepted, 1)
     if (visual) {
       assert.equal(state.tasks.at(-1).calls.artist, 1)
       const messages = api("get", `session/${child.id}/context`).data
@@ -91,7 +106,7 @@ try {
       assert.match(JSON.stringify(replies), /blue.*yellow.*red/is)
     }
     assert.match(state.tasks.at(-1).summary, visual ? /blue.*yellow.*red/is : /5\.9/)
-    console.log(`Verified DeepSeek producer → ${target} delegation and completed workflow.`)
+    console.log(`Verified Astra director → ${target} delegation and accepted workflow.`)
   }
   console.log(`OpenCode smoke test passed for ForgePilot ${version}.`)
 } finally {

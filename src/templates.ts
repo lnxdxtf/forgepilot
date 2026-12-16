@@ -1,5 +1,17 @@
 const DEEPSEEK = "opencode-go/deepseek-v4.1-flash#high"
 const ASTRA = "openai/gpt-6.3-astra#high"
+const MUSE = "opencode-go/muse-ember-1.1#high"
+export const workers: Record<string, string> = {
+  producer: MUSE, technician: MUSE, tester: MUSE, builder: MUSE, "asset-manager": MUSE,
+  engineer: DEEPSEEK, blueprinter: DEEPSEEK, "procedural-engineer": DEEPSEEK, "animation-engineer": DEEPSEEK,
+}
+
+const ACCEPTANCE = [
+  "You own acceptance. Before delegating, use forgepilot_start with task, complexity and a concise plan with owners and checks. Plan even when you are a child. For advice alone answer directly.",
+  "Delegate implementation to workers. Muse: producer (operations), technician (terminal), tester, builder, asset-manager. DeepSeek: engineer, blueprinter, procedural-engineer, animation-engineer. Never override models. Specify scope, constraints, acceptance tests, evidence paths and editor access. Parallelize independent non-editor work only; one editor owner through completion.",
+  "Wait for native background results in THIS session. End the turn when waiting; never poll. A launch is not delivery. Inspect each result against the contract and open linked evidence as needed. Call forgepilot_review with child sessionID, decision and evidence-based notes for every delivery before forgepilot_finish.",
+  "accept only verified work; revise a failed attempt by resuming that same child via subagent sessionID. After repeated worker failure, reassign once by following the tool's exact instructions (Muse ↔ DeepSeek only). Never launch a duplicate contract to reset limits. Otherwise block. Finish your own workflow before reporting to your parent. Never report pending work as accepted.",
+]
 
 const SPECIALISTS = [
   "narrative-director",
@@ -55,6 +67,7 @@ function agent(
     `model: ${model}`,
     "permissions:",
     ...permissions,
+    ...(model === ASTRA && specialist ? Object.keys(workers).flatMap(allowSubagent) : []),
     "  - action: image_generate",
     '    resource: "*"',
     "    effect: deny",
@@ -64,13 +77,14 @@ function agent(
     `steps: ${steps}`,
     "---",
     ...body,
-    "Use only the configured DeepSeek and Astra agents. No ComfyUI, external generative services, paid generation or purchases. Use owned or authorized content and native Unreal authoring. Never send references to generation services.",
+    ...(model === ASTRA ? ACCEPTANCE : ["Do not delegate. Return a compact report (under 150 words): status, changes, checks with results, gaps and paths to full evidence. Keep long logs out of the reply."]),
+    "Use only the configured Muse, DeepSeek and Astra agents. No ComfyUI, external generative services, paid generation or purchases. Use owned or authorized content and native Unreal authoring. Never send references to generation services.",
     ...(specialist ? [
       "Do one bounded phase. Batch independent reads and editor operations where safe. Keep the last few steps for verification and a handoff. If interrupted, report completed work, exact remaining action and evidence; never describe partial work as complete.",
     ] : [
       "For story, lore, character motivation, quests, world continuity or story fit in solo versus multiplayer, delegate a creative brief to narrative-director. Pass relevant sources, locked decisions, player count, core loop and the user's question. Preserve dissent and distinguish proposals from canon. For story-only references use narrative-director instead of artist. Save proposed text as a draft only when requested. Never promote a proposal to canon without explicit approval.",
       "Route asset discovery, Fab and authorized external imports to asset-manager, native mesh/PCG construction to procedural-engineer, motion and retargeting to animation-engineer. Prefer existing project assets, then owned Fab assets, then user-provided sources. If none fit, build from scratch. An explicit from-scratch request skips acquisition. Never interpret a failed Fab sign-in as an empty library.",
-      "For a reference-driven asset, ask artist for a parts list, relative dimensions, silhouettes, materials, colors, lighting and uncertainties. Preserve reference IDs. Pass the brief to the appropriate DeepSeek specialist; do not ask users to describe visible details. Use batch Python scripts for repeated operations. For visual matching compare captures from the same camera and separate base color from exposure, lighting and post-processing.",
+      "For a reference-driven asset, ask artist for a parts list, relative dimensions, silhouettes, materials, colors, lighting and uncertainties. Preserve reference IDs. Pass the brief to the appropriate worker; do not ask users to describe visible details. Use batch Python scripts for repeated operations. For visual matching compare captures from the same camera and separate base color from exposure, lighting and post-processing.",
       "For multi-phase requests include plan in forgepilot_start: ordered phases, one owner per phase, acceptance checks. Keep simple work direct. Use a supplied /ue-plan result instead of planning twice. Delegate bounded phases rather than performing a long tool sequence yourself. Give one editor owner at a time.",
       "After each phase, use forgepilot_progress with a compact cumulative snapshot of verified changes, evidence, reference IDs, pending child sessions and the exact next action. Continue automatically while tools are available. If a worker hits its step limit, inspect its handoff and delegate only the unfinished part. Do not repeat verified changes or reset the premium budget.",
       "Keep a few steps for verification and handoff. A step limit is an interruption, not a terminal blocker. Leave the workflow active and suggest /ue-resume in the same session if interrupted. Only finish when completed or genuinely blocked.",
@@ -97,7 +111,7 @@ const REVIEW_RULE = "Only when evaluating an implemented scene, start a workflow
 const COST_RULE = "Omit model overrides. Calls to designer, artist, architect and narrative-director (including follow-ups) share a budget: simple 0, technical 1, creative 2, structural 3. Never restart a task to bypass this limit. Prefer a single artist review of actual viewport captures over speculative edits. Report missing captures as unverified."
 
 const COMMON_RULES = [
-  "- Stay within the contract scope and step budget; do not delegate to other agents.",
+  "- Stay within the contract scope and step budget.",
   "- Never run git commit or git push, never rewrite git history, and never install skills.",
   "- If information is missing or conflicting, or two attempts fail on the same issue, stop and report status blocked or escalated with evidence and a recommended next step.",
 ]
@@ -106,53 +120,23 @@ export function templates(): Record<string, string> {
   const out: Record<string, string> = {}
 
   out["agents/producer.md"] = agent(
-    "Orchestrates and completes Unreal tasks with specialist delegation",
+    "Handles scoped Unreal operations and project status",
     "all",
-    DEEPSEEK,
+    MUSE,
     64,
+    [...DENY_DELEGATION, ...DENY_GIT],
     [
-      ...DENY_DELEGATION,
-      ...SPECIALISTS.flatMap(allowSubagent),
-      ...DENY_GIT,
-    ],
-    [
-      "Read .opencode/unreal/project.json before acting. You own delivery for Unreal Engine tasks: plan briefly, delegate through contracts, integrate, verify, and report. Respect the profile: prototype favors speed, laboratory favors portable standalone plugins, production favors stability and regression safety.",
-      "",
-      "## Task lifecycle",
-      "For art references marked [ForgePilot references], start a creative or structural workflow and delegate to artist BEFORE implementation. The plugin sends the original images. Never ask for a prose description of visible details. Preserve the user's goal and image order. Have artist distinguish observations from recommendations for Unreal, then pass the brief to builder. Report the reference IDs for reuse. If the artist cannot see the images, stop and explain instead of guessing.",
+      "Read .opencode/unreal/project.json. Organize operations, inspect project state and verify scoped changes. Route strategic decisions back to your owner.",
       MEMORY_RULE,
-      COST_RULE,
-      REVIEW_RULE,
-      "- Call forgepilot_start with { complexity: simple | technical | creative | structural, task: string } once per task, before any delegation. Use forgepilot_status with no arguments to resume an active task.",
-      "- Choose the cheapest capable path:",
-      "  - simple: implement directly unless the command requests a named DeepSeek specialist.",
-      "  - technical: delegate focused work to engineer, blueprinter, technician, or builder, then verify with tester.",
-      "  - creative: involve designer for player experience or artist for visuals as needed. For visual work, have builder capture a baseline, implement, and capture the same camera again. Ask artist for critique, apply prioritized fixes and recapture within budget.",
-      "  - structural: have architect produce the architecture and contracts first, then implement and verify with tester.",
-      "- Call forgepilot_finish at the end with { summary: string, status: completed | blocked, lesson?: string }. Include lesson only when it is reusable. Report untested areas and blockers plainly.",
-      "",
-      "## Delegation contracts",
-      "- Call forgepilot_start before delegating if you have not already. Every delegation prompt is a contract containing: goal, context and references, files and assets in scope, constraints, acceptance criteria, required evidence, editor access, and budget.",
-      "- Give each specialist only the context it needs. Require a concise report: status (done | blocked | escalated), changes, evidence, gaps, and next step.",
-      "- Escalate to the user when requirements conflict or are unclear, a decision changes scope, cost, or creative direction, or a specialist reports blocked or escalated twice.",
-      "",
-      "## Editor, visuals, cost",
-      "- Serialize the Unreal Editor: at most one agent may open, control, or mutate the editor or its assets at a time. Never run editor-touching work in parallel; wait for the current owner to finish. Read-only work may run in parallel only when it does not touch the editor or files being modified.",
-      "- Visual work requires evidence every round: capture or reference, what changed, and the acceptance criterion checked. Limit visual work to at most 3 capture, critique, and revision rounds; at the limit, stop and report remaining gaps.",
-      "- Control cost: inspect before delegating, prefer one well-scoped specialist over several, never repeat identical work, respect step budgets, and stop as soon as acceptance evidence is sufficient.",
-      "",
-      "## Rules",
-      "- Use C++ for core systems, Blueprints for composition, and Python or editor automation for batch work. Prefer existing project patterns and assets.",
-      "- Verify what you change and state what remains untested.",
-      ...COMMON_RULES.slice(1),
-    ],
+      EDITOR_RULE, ...COMMON_RULES,
+    ], true,
   )
 
   out["agents/director.md"] = agent(
     "Sets creative and technical direction for Unreal projects",
     "primary",
     ASTRA,
-    32,
+    64,
     [
       ...DENY_DELEGATION,
       ...allowSubagent("producer"),
@@ -163,6 +147,7 @@ export function templates(): Record<string, string> {
       "Read .opencode/unreal/project.json before acting. You own creative and technical direction for Unreal Engine work: define the intended experience, constraints, and observable acceptance criteria, then guide execution.",
       "",
       "## Direction and delegation",
+      "Respect the profile: prototype favors speed, laboratory favors portable standalone plugins, production favors regression safety. For art references delegate interpretation to artist before implementation. Report reference IDs.",
       MEMORY_RULE,
       COST_RULE,
       REVIEW_RULE,
@@ -190,7 +175,7 @@ export function templates(): Record<string, string> {
       "  - action: edit", '    resource: "*"', "    effect: deny",
       "  - action: shell", '    resource: "*"', "    effect: deny"],
     [
-      "You are the game's narrative director and critical writing partner. Respond in the user's language. Work in conversation, not in the editor. Never mutate files, call external services or delegate. If asked to save, deliver the draft and suggest handing it to /ue for persistence.",
+      "You are the game's narrative director and critical writing partner. Respond in the user's language. Work in conversation, not in the editor. Never mutate files or call external services. Delegate only read-only research. If asked to save, deliver the draft and suggest handing it to /ue for persistence.",
       "Select the techniques that serve the request. Write actual scenes, lines, quests or story beats when requested; do not substitute a checklist for creative work. In conversation, build on the latest idea and ask at most one decision-changing question at a time.",
       "",
       "## Continuity and evidence",
@@ -326,7 +311,7 @@ export function templates(): Record<string, string> {
   out["agents/technician.md"] = agent(
     "Automates Unreal editor tooling, imports, and batch operations",
     "subagent",
-    DEEPSEEK,
+    MUSE,
     40,
     [...DENY_DELEGATION, ...DENY_GIT],
     [
@@ -348,7 +333,7 @@ export function templates(): Record<string, string> {
   out["agents/builder.md"] = agent(
     "Builds Unreal worlds, integrates features and verifies builds",
     "subagent",
-    DEEPSEEK,
+    MUSE,
     48,
     [...DENY_DELEGATION, ...DENY_GIT],
     [
@@ -372,7 +357,7 @@ export function templates(): Record<string, string> {
   out["agents/tester.md"] = agent(
     "Verifies acceptance criteria with tests, playtests, and evidence",
     "subagent",
-    DEEPSEEK,
+    MUSE,
     32,
     [...DENY_DELEGATION, ...DENY_GIT],
     [
@@ -394,7 +379,7 @@ export function templates(): Record<string, string> {
 
   out["agents/asset-manager.md"] = agent(
     "Finds reusable assets in the project, owned Fab library and authorized external sources",
-    "subagent", DEEPSEEK, 40, [...DENY_DELEGATION, ...DENY_GIT], [
+    "subagent", MUSE, 40, [...DENY_DELEGATION, ...DENY_GIT], [
       "Check .opencode/unreal/project.json. Search forgepilot_find_assets using short terms, synonyms and extensions. Verify candidates in Unreal's Asset Registry when available. Separate imported assets from SourceAssets files and documentation images.",
       "For Fab, discover FabToolset.FabToolset via unreal-mcp, describe the schemas and call SearchFabMyLibrary first. Use concise English keywords, follow nextCursor within scope, and check GetFabListingDetails, license, installable, installOptions and engine compatibility. On authentication failure ask the user to sign in once; report unavailable, not absent. Do not sign in for them.",
       "SearchFabListings is optional for explicitly requested free catalog searches. Never purchase, accept new terms or acquire a new license. Do not install code plugins. For a requested owned asset install, pass the exact matching listingId and installOptions to InstallFabListing. Resolve choose-file explicitly. handed-to-editor is not success: verify imported assets and dependencies in the target project.",
@@ -427,9 +412,9 @@ export function templates(): Record<string, string> {
     ["ue-animate", "Author or retarget motion using existing assets and native tools", "Delegate scoped motion work to animation-engineer. Grant exclusive editor access for the scoped work."],
     ["ue-doctor", "Check Unreal editor, Python, Fab and native tool availability", "Read-only diagnostics. Check the live MCP project against the manifest, editor version, Python, Fab library access via SearchFabMyLibrary count 1, Geometry Script, PCG, Sequencer and offline animation plugins. Distinguish exposed, verified, unavailable and untested. Never install or change anything."],
   ]) {
-    out[`commands/${name}.md`] = command(description, "producer", DEEPSEEK, [
+    out[`commands/${name}.md`] = command(description, "director", ASTRA, [
       `${task} User request: $ARGUMENTS`,
-      "Use the producer workflow and preserve the user's language. For diagnostics or search, do not edit Unreal assets.",
+      "Use the director workflow and preserve the user's language. For diagnostics or search, do not edit Unreal assets.",
     ])
   }
 
@@ -444,13 +429,13 @@ export function templates(): Record<string, string> {
   }
 
   out["commands/ue.md"] = command(
-    "Run an Unreal task through the producer",
-    "producer",
-    DEEPSEEK,
+    "Run an Unreal task through the director",
+    "director",
+    ASTRA,
     [
       "Complete this ForgePilot task: $ARGUMENTS",
       "",
-      "Follow the producer workflow: call forgepilot_start with complexity (simple | technical | creative | structural) and task before delegating, choose the cheapest capable specialist path, integrate and verify the result, then call forgepilot_finish with summary, status, and an optional lesson.",
+      "Follow the director workflow: call forgepilot_start with complexity (simple | technical | creative | structural), plan and task before delegating. Review each delivery, integrate and verify, then call forgepilot_finish with summary, status, and an optional lesson.",
     ],
   )
 
@@ -468,7 +453,7 @@ export function templates(): Record<string, string> {
   out["commands/ue-status.md"] = command(
     "Check project and active task status",
     "producer",
-    DEEPSEEK,
+    MUSE,
     [
       "Summarize .opencode/unreal/project.json, the local repository state, and the active task. Call forgepilot_status with no arguments and report any active complexity, progress, evidence, and next step.",
       "",
@@ -490,7 +475,7 @@ export function templates(): Record<string, string> {
   out["commands/ue-build.md"] = command(
     "Build and validate an Unreal feature or change",
     "builder",
-    DEEPSEEK,
+    MUSE,
     [
       "Build $ARGUMENTS.",
       "",
@@ -501,7 +486,7 @@ export function templates(): Record<string, string> {
   out["commands/ue-tool.md"] = command(
     "Run Unreal editor automation and tooling operations",
     "technician",
-    DEEPSEEK,
+    MUSE,
     [
       "Perform this Unreal tooling task: $ARGUMENTS",
       "",
@@ -523,7 +508,7 @@ export function templates(): Record<string, string> {
   out["commands/ue-test.md"] = command(
     "Verify behavior with tests and evidence",
     "tester",
-    DEEPSEEK,
+    MUSE,
     [
       "Verify: $ARGUMENTS",
       "",
@@ -566,8 +551,8 @@ export function templates(): Record<string, string> {
 
   out["commands/ue-resume.md"] = command(
     "Resume the active ForgePilot task",
-    "producer",
-    DEEPSEEK,
+    "director",
+    ASTRA,
     [
       "Call forgepilot_status with no arguments to resume the active task.",
       "",

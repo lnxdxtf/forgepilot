@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0
+
+- Moved `/ue`, `/ue-resume` and native content workflows to Astra direction. Muse handles operations; DeepSeek handles engineering.
+- Added persistent delivery reviews, native parent wakeups, one same-session revision and one cross-worker handoff. Astra is never a fallback executor.
+- Added optional Muse benchmark results, upgrade support for 0.9.4, and live acceptance and recovery tests.
+
 ## 0.9.4
 
 - Added an Astra narrative director for co-writing, canon checks, and solo versus multiplayer critique via `/ue-story`, `/ue-lore`, and `/ue-story-review`.

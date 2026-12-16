@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
 import {
   closeSync,
+  existsSync,
   lstatSync,
   mkdirSync,
   openSync,
@@ -14,6 +15,7 @@ import {
   writeFileSync,
 } from "node:fs"
 import { dirname, isAbsolute, join, relative, resolve } from "node:path"
+import { workers } from "./templates"
 
 type Complexity = "simple" | "technical" | "creative" | "structural"
 export const PREMIUM_AGENTS = ["designer", "artist", "architect", "narrative-director"] as const
@@ -50,7 +52,20 @@ interface ComplexityAggregate {
   calls: CallCounts
 }
 
+const phases = ["running", "submitted", "revise", "reassign", "accepted", "blocked"] as const
+interface Delivery {
+  owner: string
+  child: string
+  role: string
+  contract: string
+  phase: typeof phases[number]
+  attempt: number
+  previous?: string
+  notes?: string
+}
+
 interface ActiveTask {
+  deliveries?: Delivery[]
   plan?: string
   progress?: string
   id: number
@@ -64,6 +79,7 @@ interface ActiveTask {
 }
 
 interface TaskRecord {
+  accepted?: number
   id: number
   task: string
   complexity: Complexity
@@ -291,7 +307,12 @@ function validateActive(value: unknown): ActiveTask | null {
   ) {
     corrupted()
   }
+  const deliveries = value.deliveries ?? []
+  if (!Array.isArray(deliveries) || deliveries.some(d => !d || !phases.includes(d.phase) ||
+    ![d.owner, d.child, d.role, d.contract].every(v => typeof v === "string") ||
+    ![1, 2, 3].includes(d.attempt))) corrupted()
   return {
+    deliveries,
     plan: optionalText(value.plan, "Plan", 3000),
     progress: optionalText(value.progress, "Progress", 3000),
     id: value.id,
@@ -323,6 +344,7 @@ function validateTask(value: unknown): TaskRecord {
     corrupted()
   }
   return {
+    ...(isNonNegativeInteger(value.accepted) ? { accepted: value.accepted } : {}),
     id: value.id,
     task: value.task,
     complexity: value.complexity,
@@ -639,6 +661,102 @@ export function reserve(root: string, session: string, agent: string): string {
   })
 }
 
+function updateDeliveries(root: string, session: string, change: (rows: Delivery[]) => string, optional = false) {
+  const paths = statePaths(resolveRoot(root), validateSession(session))
+  if (optional && (!existsSync(paths.file) || !readState(paths.file, session).active?.deliveries?.length)) return ""
+  ensureWorkflowsDir(resolveRoot(root), paths.dir)
+  return withSessionLock(paths.lock, () => {
+    const state = readState(paths.file, session)
+    if (!state.active) {
+      if (optional) return ""
+      throw new Error("Use forgepilot_start before delegation.")
+    }
+    if (!optional && !state.active.plan) throw new Error("Save a plan with forgepilot_progress before delegation.")
+    const result = change(state.active.deliveries ??= [])
+    if (result) {
+      state.updatedAt = new Date().toISOString()
+      writeState(paths.file, state)
+    }
+    return result
+  })
+}
+
+function alternate(role: string) {
+  if (!Object.hasOwn(workers, role)) throw new Error("Only Muse and DeepSeek workers may switch.")
+  return workers[role] === workers.tester ? "engineer" : "technician"
+}
+
+// Reserve before the asynchronous launch. Bind the real child ID in execute.after.
+export function dispatch(root: string, session: string, owner: string, role: string, call: string, prompt: string, resume?: string) {
+  return updateDeliveries(root, session, rows => {
+    const from = prompt.match(/^\[handoff:(ses_[\w-]+)\]/)?.[1]
+    if (resume || from) {
+      const row = rows.find(d => d.child === (resume ?? from))
+      if (!row || row.owner !== owner || (resume && from)) throw new Error("Unknown delivery or wrong reviewer.")
+      if (resume ? row.phase !== "revise" || role !== row.role
+        : row.phase !== "reassign" || role !== alternate(row.role)) throw new Error("Wrong retry session, role or review state.")
+      row.previous = row.child
+      row.child = call
+      row.phase = "running"
+      row.attempt++
+      return `${row.contract}\nReview: ${row.notes}\n${prompt}`
+    }
+    if (prompt.startsWith("[handoff:")) throw new Error("Invalid handoff.")
+    const contract = requiredText(prompt, "Delegation contract", 6000)
+    if (rows.some(d => d.contract === contract)) throw new Error("Duplicate contract. Review the existing delivery.")
+    rows.push({ owner, role, child: call, phase: "running", contract, attempt: 1 })
+    return contract
+  })
+}
+
+export function launched(root: string, session: string, call: string, child?: string, role?: string) {
+  updateDeliveries(root, session, rows => {
+    const row = rows.find(d => d.child === call)
+    if (!row) return ""
+    if (child && role) {
+      row.child = child
+      row.role = role
+    } else if (row.previous) {
+      row.phase = row.attempt === 2 ? "revise" : "reassign"
+      row.child = row.previous
+      row.attempt--
+    } else rows.splice(rows.indexOf(row), 1)
+    return "updated"
+  }, true)
+}
+
+export function submitted(root: string, session: string, child: string) {
+  updateDeliveries(root, session, rows => {
+    const row = rows.find(d => d.child === child)
+    if (!row || row.phase !== "running") return ""
+    row.phase = "submitted"
+    return "submitted"
+  }, true)
+}
+
+export function review(root: string, session: string, owner: string, child: string, decision: string, notes: string) {
+  return updateDeliveries(root, session, rows => {
+    const row = rows.find(d => d.child === child)
+    if (!row || row.owner !== owner || row.phase !== "submitted") throw new Error("Only the delegating agent can review a submitted child in this session.")
+    row.notes = requiredText(notes, "Review notes", 1000)
+    if (decision === "accept") {
+      const file = statePaths(resolveRoot(root), validateSession(child)).file
+      const nested = existsSync(file) ? readState(file, child) : undefined
+      if (nested?.active || nested?.tasks.at(-1)?.status === "blocked") throw new Error("Child workflow is unfinished or blocked.")
+      row.phase = "accepted"
+    } else if (decision === "block") row.phase = "blocked"
+    else if (decision === "revise" && row.attempt === 1) {
+      row.phase = "revise"
+      return `Resume subagent sessionID ${child} with targeted corrections.`
+    } else if (decision === "reassign" && row.attempt === 2) {
+      const role = alternate(row.role)
+      row.phase = "reassign"
+      return `Launch ${role} with prompt starting [handoff:${child}] followed by evidence paths. Original contract and review will be included. Final attempt.`
+    } else throw new Error("One revision, then one worker switch only. Accept verified work or block.")
+    return row.phase
+  })
+}
+
 export function finish(
   root: string,
   session: string,
@@ -660,11 +778,15 @@ export function finish(
     if (!active) {
       throw new Error(`No active workflow task for session "${sid}".`)
     }
+    const deliveries = active.deliveries ?? []
+    if (statusText !== "blocked" && deliveries.some(d => d.phase !== "accepted"))
+      throw new Error("Review and accept every delivery before completion, or finish as blocked.")
     const now = new Date()
     const durationMs = Math.max(0, now.getTime() - active.startedAtMs)
     const limit = COMPLEXITY_LIMITS[active.complexity]
     const calls = cloneCalls(active.calls)
     const record: TaskRecord = {
+      accepted: deliveries.filter(d => d.phase === "accepted").length,
       id: active.id,
       task: active.task,
       complexity: active.complexity,
@@ -738,6 +860,10 @@ function formatStatus(state: WorkflowState): string {
     lines.push(`  #${active.id}: ${active.task}`)
     if (active.plan) lines.push(`  Phase plan: ${active.plan}`)
     if (active.progress) lines.push(`  Latest progress: ${active.progress}`)
+    for (const d of active.deliveries ?? []) {
+      lines.push(`  ${d.owner} → ${d.role} ${d.child}: ${d.phase} (${d.attempt}/3) ${d.notes ?? ""}`)
+      if (d.phase === "reassign") lines.push(`  Launch ${alternate(d.role)} with [handoff:${d.child}]`)
+    }
     lines.push(`  Complexity: ${active.complexity}; started: ${active.startedAt}`)
     lines.push(
       `  Premium consultations: ${active.premiumUsed}/${limit} used, ${remaining} remaining ` +

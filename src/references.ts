@@ -131,7 +131,7 @@ export async function registerReferences(ctx: Plugin.Context, root: string, acti
     const content = [...message.content]
     if (!text.includes(marker)) content.push({ type: "text", text: describe(selected) })
     if (event.agent === "producer") {
-      content.push({ type: "text", text: "Delegate to artist for visual interpretation or narrative-director for story-only work. The originals will be attached automatically." })
+      content.push({ type: "text", text: "Return reference IDs to the director for visual or story interpretation. Do not infer details from omitted images." })
     } else {
       const model = (await ctx.model.list()).data.find(m => m.providerID === event.model.providerID && m.id === event.model.id)
       if (!model?.capabilities.input.includes("image")) throw new Error("The selected visual agent needs an image-capable model.")

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { pathToFileURL } from "node:url"
-import { benchmark, finish, reserve, start, status } from "../src/workflow"
+import { benchmark, dispatch, finish, launched, reserve, review, start, status, submitted } from "../src/workflow"
 
 const dirs: string[] = []
 const moduleUrl = pathToFileURL(join(import.meta.dir, "../src/workflow.ts")).href
@@ -37,6 +37,30 @@ function benchmarkRow(output: string, label: string) {
 
 afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
+})
+
+test("nested reviews wait for the owning architect, including a DeepSeek to Muse transfer", () => {
+  const root = fixture()
+  start(root, "ses_main", "Module", "technical", "Review architecture")
+  dispatch(root, "ses_main", "director", "architect", "a", "Plan and verify")
+  launched(root, "ses_main", "a", "ses_arch", "architect")
+  start(root, "ses_arch", "Check", "simple", "Check module")
+  submitted(root, "ses_main", "ses_arch")
+  expect(() => review(root, "ses_main", "director", "ses_arch", "accept", "OK")).toThrow("unfinished")
+  for (const attempt of [1, 2]) {
+    dispatch(root, "ses_arch", "architect", "engineer", "b", "Check API", attempt === 2 ? "ses_eng" : undefined)
+    launched(root, "ses_arch", "b", "ses_eng", "engineer")
+    submitted(root, "ses_arch", "ses_eng")
+    review(root, "ses_arch", "architect", "ses_eng", attempt === 1 ? "revise" : "reassign", "Missing output")
+  }
+  expect(status(root, "ses_arch")).toContain("Launch technician")
+  dispatch(root, "ses_arch", "architect", "technician", "c", "[handoff:ses_eng] Verify")
+  launched(root, "ses_arch", "c", "ses_muse", "technician")
+  submitted(root, "ses_arch", "ses_muse")
+  review(root, "ses_arch", "architect", "ses_muse", "accept", "Verified build")
+  finish(root, "ses_arch", "Reviewed", "completed")
+  review(root, "ses_main", "director", "ses_arch", "accept", "Checked report")
+  expect(finish(root, "ses_main", "Integrated", "completed")).toContain("finished")
 })
 
 test("upgrades pre-narrative workflows without resetting the shared premium allowance", () => {

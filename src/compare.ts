@@ -1,5 +1,5 @@
 /**
- * ForgePilot experiment comparison: Astra vs DeepSeek vs hybrid.
+ * ForgePilot experiment comparison: Astra vs DeepSeek vs hybrid, optionally Muse.
  *
  * Offline Bun CLI and library for comparing real results of equivalent
  * experiments. It makes no network or LLM calls and never estimates prices:
@@ -18,7 +18,7 @@
  *
  *   scenario      non-empty string, case-sensitive, no leading/trailing
  *                 whitespace and no control characters
- *   strategy      "astra", "deepseek", or "hybrid" (case-insensitive, trimmed
+ *   strategy      "astra", "deepseek", "muse" or "hybrid" (case-insensitive, trimmed
  *                 and normalized to lowercase)
  *   passed        boolean (true or false, not 0/1)
  *   seconds       finite number >= 0
@@ -51,7 +51,7 @@
  *   costUsd. Partial costs are never extrapolated and token prices are never
  *   invented.
  * - Report objects keep raw, unrounded numbers. Scenario names are sorted in
- *   code-unit order; strategies always use the order astra, deepseek, hybrid.
+ *   code-unit order; strategies use the order astra, deepseek, hybrid, then muse if present.
  *
  * ComparisonReport shape (also the --json output):
  *
@@ -107,7 +107,13 @@
 
 import { readFileSync } from "node:fs"
 
-export const STRATEGIES = ["astra", "deepseek", "hybrid"] as const
+const BASE = ["astra", "deepseek", "hybrid"] as const
+export const STRATEGIES = [...BASE, "muse"] as const
+type Results<T> = Record<typeof BASE[number], T> & { muse?: T }
+
+function design(records: readonly ExperimentRecord[]) {
+  return records.some(r => r.strategy === "muse") ? STRATEGIES : BASE
+}
 
 export type Strategy = (typeof STRATEGIES)[number]
 
@@ -138,7 +144,7 @@ export interface AggregateStats {
 export interface ScenarioReport {
   scenario: string
   runsPerStrategy: number
-  strategies: Record<Strategy, AggregateStats>
+  strategies: Results<AggregateStats>
 }
 
 export interface StrategySummary extends AggregateStats {
@@ -148,7 +154,7 @@ export interface StrategySummary extends AggregateStats {
 
 export interface ComparisonReport {
   records: number
-  strategies: Record<Strategy, StrategySummary>
+  strategies: Results<StrategySummary>
   scenarios: ScenarioReport[]
 }
 
@@ -226,14 +232,15 @@ function validateDesign(records: readonly ExperimentRecord[]): void {
     byStrategy.set(record.strategy, (byStrategy.get(record.strategy) ?? 0) + 1)
   }
 
+  const included = design(records)
   for (const [scenario, byStrategy] of counts) {
-    const missing = STRATEGIES.filter(strategy => !byStrategy.has(strategy))
+    const missing = included.filter(strategy => !byStrategy.has(strategy))
     if (missing.length > 0)
       throw new Error(`Incomplete scenario "${scenario}": missing ${missing.length === 1 ? "strategy" : "strategies"} ${missing.join(", ")}.`)
 
-    const runCounts = STRATEGIES.map(strategy => byStrategy.get(strategy) ?? 0)
+    const runCounts = included.map(strategy => byStrategy.get(strategy) ?? 0)
     if (runCounts.some(count => count !== runCounts[0]))
-      throw new Error(`Unbalanced scenario "${scenario}": ${STRATEGIES.map((strategy, index) => `${strategy}=${runCounts[index]}`).join(", ")} runs.`)
+      throw new Error(`Unbalanced scenario "${scenario}": ${included.map((strategy, index) => `${strategy}=${runCounts[index]}`).join(", ")} runs.`)
   }
 }
 
@@ -293,6 +300,7 @@ function aggregate(records: readonly ExperimentRecord[]): AggregateStats {
 }
 
 function buildReport(records: readonly ExperimentRecord[]): ComparisonReport {
+  const included = design(records)
   const scenarioNames = [...new Set(records.map(record => record.scenario))]
   scenarioNames.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
 
@@ -300,13 +308,13 @@ function buildReport(records: readonly ExperimentRecord[]): ComparisonReport {
   for (const scenario of scenarioNames) {
     const scenarioRecords = records.filter(record => record.scenario === scenario)
     const strategies = {} as Record<Strategy, AggregateStats>
-    for (const strategy of STRATEGIES)
+    for (const strategy of included)
       strategies[strategy] = aggregate(scenarioRecords.filter(record => record.strategy === strategy))
     scenarios.push({ scenario, runsPerStrategy: strategies.astra.runs, strategies })
   }
 
   const strategies = {} as Record<Strategy, StrategySummary>
-  for (const strategy of STRATEGIES) {
+  for (const strategy of included) {
     const summary: StrategySummary = {
       strategy,
       scenarios: scenarioNames.length,
@@ -399,9 +407,10 @@ function renderTable(headers: readonly string[], rows: readonly string[][]): str
 
 /** Renders a ComparisonReport using the fixed text format documented above. */
 export function formatReport(report: ComparisonReport): string {
+  const included = report.strategies.muse ? STRATEGIES : BASE
   const lines = [
     "ForgePilot experiment comparison",
-    `Records: ${report.records} | Scenarios: ${report.scenarios.length} | Strategies: ${STRATEGIES.join(", ")}`,
+    `Records: ${report.records} | Scenarios: ${report.scenarios.length} | Strategies: ${included.join(", ")}`,
     "",
     "Per scenario",
     "",
@@ -409,13 +418,13 @@ export function formatReport(report: ComparisonReport): string {
 
   for (const scenario of report.scenarios) {
     lines.push(`Scenario: ${scenario.scenario} (${scenario.runsPerStrategy} run${scenario.runsPerStrategy === 1 ? "" : "s"} per strategy)`)
-    lines.push(...renderTable(SCENARIO_HEADERS, STRATEGIES.map(strategy => statRow(strategy, scenario.strategies[strategy]))))
+    lines.push(...renderTable(SCENARIO_HEADERS, included.map(strategy => statRow(strategy, scenario.strategies[strategy]!))))
     lines.push("")
   }
 
   lines.push("Overall by strategy (all scenarios pooled)")
-  lines.push(...renderTable(OVERALL_HEADERS, STRATEGIES.map(strategy => {
-    const stats = report.strategies[strategy]
+  lines.push(...renderTable(OVERALL_HEADERS, included.map(strategy => {
+    const stats = report.strategies[strategy]!
     return [strategy, String(stats.scenarios), ...statRow(strategy, stats).slice(1)]
   })))
   lines.push("", COST_NOTE)
@@ -426,17 +435,17 @@ function usage(): string {
   return [
     "Usage: bun src/compare.ts [--json] <results.jsonl>",
     "",
-    "Compare real Astra, DeepSeek, and hybrid experiment results from a JSONL file.",
+    "Compare real Astra, DeepSeek, hybrid and optional Muse experiment results from a JSONL file.",
     "",
     "Options:",
     "  --json       Print the comparison report as pretty-printed JSON",
     "  -h, --help   Show this help",
     "",
     "Each non-empty line must be a JSON object with:",
-    "  scenario (string), strategy (astra | deepseek | hybrid), passed (boolean),",
+    "  scenario (string), strategy (astra | deepseek | hybrid | muse), passed (boolean),",
     "  seconds (number >= 0), inputTokens, outputTokens (integers >= 0),",
     "  costUsd (optional number >= 0), quality (number from 0 to 10).",
-    "Every scenario must include all three strategies with the same number of runs per strategy.",
+    "Balance all scenarios across Astra, DeepSeek, hybrid and, if present, Muse.",
     "Costs are aggregated only when every run reports costUsd; prices are never estimated.",
   ].join("\n")
 }

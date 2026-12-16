@@ -1,18 +1,25 @@
 import type { Plugin } from "@opencode/plugin"
 import { Tool } from "@opencode/schema/tool"
-import { start, progress, projectStatus, finish, reserve, benchmark, taskKey, PREMIUM_AGENTS } from "./workflow"
-import { templates } from "./templates"
+import { start, progress, projectStatus, finish, reserve, benchmark, taskKey, PREMIUM_AGENTS,
+  dispatch, launched, review, submitted } from "./workflow"
+import { workers } from "./templates"
 import { recordReview } from "./visual"
 import { registerReferences } from "./references"
 import { findAssets } from "./project"
 
 const premium = new Set<string>(PREMIUM_AGENTS)
-const leads = new Set(["producer", "director"])
-const specialists = new Set(Object.keys(templates()).filter(n => n.startsWith("agents/"))
-  .map(n => n.slice("agents/".length, -3)).filter(n => !leads.has(n)))
+const leads = new Set(["director", ...premium])
+const specialists = new Set(Object.keys(workers))
 
 export async function registerRuntime(ctx: Plugin.Context, root: string, active: () => boolean) {
   const forward = await registerReferences(ctx, root, active)
+  // OpenCode itself delivers the result and wakes the exact parent. Never prompt it twice.
+  await ctx.session.hook("experimental.idle", async event => {
+    if (!active() || event.background.length) return
+    const child = await ctx.session.get({ sessionID: event.sessionID })
+    if (child.parentID && child.agent && (specialists.has(child.agent) || premium.has(child.agent)))
+      submitted(root, child.parentID, event.sessionID)
+  })
   await ctx.tool.transform(editor => {
     if (!active()) return
     const text = { type: "string", minLength: 1 }
@@ -40,7 +47,7 @@ export async function registerRuntime(ctx: Plugin.Context, root: string, active:
       options: { codemode: false },
       input: schema({ task: text, plan: { ...text, maxLength: 3000, description: "Ordered phases, owners and acceptance checks for multi-step work." }, complexity: { type: "string", enum: ["simple", "technical", "creative", "structural"] } }, ["task", "complexity"]),
       async execute(input, call) {
-        if (!leads.has(call.agent)) throw new Tool.Error({ message: "Only producer or director can start a task." })
+        if (!leads.has(call.agent)) throw new Tool.Error({ message: "Only an Astra lead can start a task." })
         const { task, complexity, plan } = input as Record<string, string>
         return { content: start(root, call.sessionID, task, complexity, plan) }
       },
@@ -56,11 +63,21 @@ export async function registerRuntime(ctx: Plugin.Context, root: string, active:
       },
     })
     editor.add({
+      name: "forgepilot_review", description: "Review a delivered child session. One same-session revision, then one Muse/DeepSeek handoff after repeated failure.",
+      options: { codemode: false },
+      input: schema({ sessionID: text, decision: { type: "string", enum: ["accept", "revise", "reassign", "block"] }, notes: { ...text, maxLength: 1000 } }, ["sessionID", "decision", "notes"]),
+      async execute(input, call) {
+        if (!leads.has(call.agent)) throw new Tool.Error({ message: "Only Astra can review." })
+        const args = input as Record<string, string>
+        return { content: review(root, call.sessionID, call.agent, args.sessionID, args.decision, args.notes) }
+      },
+    })
+    editor.add({
       name: "forgepilot_finish", description: "Close an active task and optionally record a reusable lesson.",
       options: { codemode: false },
       input: schema({ summary: text, status: { type: "string", enum: ["completed", "blocked"] }, lesson: text }, ["summary", "status"]),
       async execute(input, call) {
-        if (!leads.has(call.agent)) throw new Tool.Error({ message: "Only producer or director can finish a task." })
+        if (!leads.has(call.agent)) throw new Tool.Error({ message: "Only an Astra lead can finish a task." })
         const args = input as Record<string, string>
         return { content: finish(root, call.sessionID, args.summary, args.status, args.lesson) }
       },
@@ -87,28 +104,47 @@ export async function registerRuntime(ctx: Plugin.Context, root: string, active:
       if (child.parentID !== event.sessionID || !child.agent)
         throw new Tool.Error({ message: "Resume only a direct child with a known role." })
       target = child.agent
+      if (specialists.has(target) && `${child.model?.providerID}/${child.model?.id}` !== workers[target].split("#")[0])
+        throw new Tool.Error({ message: "The worker session changed model. Block this delivery." })
     }
-    if (!target || !leads.has(event.agent) || !(specialists.has(target) || (target === "producer" && event.agent === "director")))
-      throw new Tool.Error({ message: "Use a ForgePilot specialist. Only director can delegate to producer." })
+    if (!target || !leads.has(event.agent) || !(specialists.has(target) || (premium.has(target) && event.agent === "director")))
+      throw new Tool.Error({ message: "Only Astra leads delegate. Only the director may consult Astra specialists." })
     if (args.model) throw new Tool.Error({ message: "Omit model overrides. ForgePilot roles select their configured model." })
-    forward(event.sessionID, target, args)
-    if (premium.has(target)) {
-      try {
-        reserve(root, event.sessionID, target)
-      } catch (err) {
-        throw new Tool.Error({ message: err instanceof Error ? err.message : String(err) })
-      }
+    if (specialists.has(target)) {
+      const configured = (await ctx.agent.list()).data.find(a => a.id === target)?.model
+      if (`${configured?.providerID}/${configured?.id}` !== workers[target].split("#")[0])
+        throw new Tool.Error({ message: "Worker model mismatch. Check local templates and /ue-update." })
+    }
+    try {
+      args.prompt = dispatch(root, event.sessionID, event.agent, target, event.id, args.prompt ?? "", args.sessionID)
+      if (premium.has(target)) reserve(root, event.sessionID, target)
+      forward(event.sessionID, target, args)
+    } catch (err) {
+      launched(root, event.sessionID, event.id)
+      throw new Tool.Error({ message: err instanceof Error ? err.message : String(err) })
     }
   })
   await ctx.tool.hook("execute.after", async event => {
     if (editorOwner === event.id) editorOwner = undefined
+    if (!active() || event.tool !== "subagent" || !leads.has(event.agent)) return
+    const args = event.input as { agent?: string; sessionID?: string }
+    const child = event.status === "completed"
+      ? args.sessionID ?? JSON.stringify(event.result).match(/ses_[a-zA-Z0-9_-]+/)?.[0] : undefined
+    if (event.status === "completed" && !child)
+      throw new Tool.Error({ message: "Missing subagent session ID. Delivery remains pending." })
+    const session = child && await ctx.session.get({ sessionID: child })
+    if (session && (session.parentID !== event.sessionID || !session.agent || (!args.sessionID && session.agent !== args.agent)))
+      throw new Tool.Error({ message: "Unexpected child session. Delivery remains pending." })
+    launched(root, event.sessionID, event.id, child, session ? session.agent : undefined)
   })
 }
 
 export async function metrics(ctx: Plugin.Context, root: string, sessionID: string) {
   const session = await ctx.session.get({ sessionID })
   const children = await ctx.session.list({ parentID: sessionID, limit: 100 })
-  const usage = [session, ...children.data].map(({ agent, model, tokens, cost }) =>
+  const nested = await Promise.all(children.data.filter(c => c.agent && premium.has(c.agent))
+    .map(c => ctx.session.list({ parentID: c.id, limit: 100 })))
+  const usage = [session, ...children.data, ...nested.flatMap(page => page.data)].map(({ agent, model, tokens, cost }) =>
     ({ agent, model: model?.id, tokens, reportedCost: cost }))
-  return `${benchmark(root)}\nSession and up to 100 direct children (cumulative OpenCode counters; zero cost can mean unpriced):\n${JSON.stringify(usage)}`
+  return `${benchmark(root)}\nSession, children and Astra specialists' workers (up to 100 per parent; cumulative counters; zero cost can mean unpriced):\n${JSON.stringify(usage)}`
 }
